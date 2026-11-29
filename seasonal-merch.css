@@ -105,3 +105,9 @@
  #seasonalProducts .seasonal-item-content{padding:8px}
  #seasonalCategoryFilter .seasonal-category-label{display:none}
 }
+
+/* Larger size is highlighted only when its price per kg is genuinely lower. */
+#seasonalProducts .seasonal-variant-options button.seasonal-size-best{border-color:#cba560;background:#fff9ec}
+#seasonalProducts .seasonal-variant-options button.seasonal-size-best.active{border-color:#007452;background:#e6f6eb}
+#seasonalProducts .seasonal-size-value{display:flex;flex-direction:column;gap:3px;margin-top:6px;padding-top:5px;border-top:1px solid #d9c89f;color:#20573f;font-size:11px;line-height:1.25;white-space:normal;overflow-wrap:anywhere}
+#seasonalProducts .seasonal-size-value strong{font-size:11px;font-weight:850;color:#805116}

@@ -1,4 +1,4 @@
-const CACHE='caseirinho-loja-v9.10.110-seasonal-lowest-price-20261129';
+const CACHE='caseirinho-loja-v9.10.111-seasonal-size-value-20261129';
 const PROMOTIONJS='./ecommerce-promotions-v910.js';
 const PROMOTIONJS_TAG='<script src="./ecommerce-promotions-v910.js?v=910181" defer></'+'script>';
 const HOTFIX931='./store-hotfix-v9-3-1.js';
@@ -115,7 +115,7 @@ self.addEventListener('fetch',event=>{
    const cache=await caches.open(CACHE);
    // Query strings diferentes representam versões diferentes: nunca usar cópia antiga de outra versão.
    const cached=await cache.match(req);
-   const fresh=fetch(req).then(async response=>{
+   const fresh=fetch(req,{cache:url.search?'reload':'default'}).then(async response=>{
     if(response.ok)await cache.put(req,response.clone());
     return response;
    });

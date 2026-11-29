@@ -35,9 +35,29 @@ function seasonalMerchFilterCategory(p,grades){
 function seasonalVariantsByPrice(variants){
  return variants.slice().sort((a,b)=>N(a.price)-N(b.price));
 }
+function seasonalWeightGrams(p){
+ const match=String(p.variantLabel||p.name||'').match(/(\d+(?:[.,]\d+)?)\s*(kg|quilo(?:s)?|gr(?:amas?)?|g)\b/i);
+ if(!match)return 0;
+ const value=Number(match[1].replace(',','.'));
+ return Number.isFinite(value)&&value>0?value*(/^(kg|quilo)/i.test(match[2])?1000:1):0;
+}
+function seasonalSizeDeal(variants){
+ if(variants.length<2)return null;
+ const base=variants[0],baseWeight=seasonalWeightGrams(base),basePrice=N(base.price);
+ if(!(baseWeight>0&&basePrice>0))return null;
+ const candidates=variants.slice(1).map(p=>{
+  const weight=seasonalWeightGrams(p),price=N(p.price);
+  if(!(weight>baseWeight&&price>=basePrice))return null;
+  const equivalent=basePrice*weight/baseWeight;
+  const savings=Math.round((equivalent-price)*100)/100;
+  return savings>0?{id:p.id,savings,unitPrice:price*1000/weight}:null;
+ }).filter(Boolean).sort((a,b)=>a.unitPrice-b.unitPrice);
+ return candidates[0]||null;
+}
 function seasonalGradeMarkup(grade,variants,open){
  // Cheapest first, independent of the order returned by the API.
  variants=seasonalVariantsByPrice(variants);
+ const deal=seasonalSizeDeal(variants);
  // Only an explicit customer selection overrides the cheapest default.
  const current=variants.find(p=>p.id===seasonStoreVariants.get(grade.id))||variants[0];
  const photo=current.image||grade.image||variants.find(x=>x.id===grade.coverId)?.image||variants.find(x=>x.image)?.image||'';
@@ -46,8 +66,10 @@ function seasonalGradeMarkup(grade,variants,open){
  '<div class="seasonal-item-content"><h3>'+esc(grade.name)+'</h3>'+
  '<p class="seasonal-muted"><b>'+esc(grade.choiceTitle||'Escolha o sabor ou tamanho')+'</b>'+(grade.description?' · '+esc(grade.description):'')+'</p>'+
  '<div class="seasonal-variant-options">'+variants.map(p=>
- '<button type="button" class="'+(current.id===p.id?'active':'')+'" data-season-variant="'+esc(p.id)+'" data-grade="'+esc(grade.id)+'">'+
- esc(p.variantLabel||p.name)+'<small>'+money(p.price)+'</small></button>').join('')+'</div>'+
+ '<button type="button" class="'+(current.id===p.id?'active':'')+(deal?.id===p.id?' seasonal-size-best':'')+'" data-season-variant="'+esc(p.id)+'" data-grade="'+esc(grade.id)+'" aria-pressed="'+(current.id===p.id)+'">'+
+ esc(p.variantLabel||p.name)+'<small>'+money(p.price)+'</small>'+
+ (deal?.id===p.id?'<span class="seasonal-size-value"><strong>Melhor custo-benefício</strong><span>Economize '+money(deal.savings)+'</span><span>'+money(deal.unitPrice)+'/kg</span></span>':'')+
+ '</button>').join('')+'</div>'+
  '<p class="seasonal-variant-description">'+esc(current.description||'Preparado sob encomenda')+'</p>'+
  '<span class="seasonal-price">'+money(current.price)+'</span><br>'+
  '<small>Mínimo: '+N(current.minQuantity)+(N(current.maxQuantity)>0?' · Máximo: '+N(current.maxQuantity):'')+'</small>'+
