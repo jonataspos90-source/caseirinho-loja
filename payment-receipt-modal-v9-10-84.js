@@ -36,15 +36,33 @@ async function copyPix(){
  const out=$('caseirinhoReceiptCopyStatus');
  if(out)out.textContent='✅ CNPJ copiado: '+CNPJ;
 }
-function copyBlock(){
+function copyBlock(order=null){
  const row=document.createElement('div');row.className='caseirinho-receipt-pix';
  const text=document.createElement('div');
  const small=document.createElement('span');small.textContent='💠 Chave PIX · CNPJ Caseirinho';
  const value=document.createElement('strong');value.textContent=CNPJ;
  text.append(small,value);
- const btn=document.createElement('button');btn.type='button';btn.textContent='📋 Copiar';btn.addEventListener('click',copyPix);
+ const btn=document.createElement('button');btn.type='button';btn.textContent=order?.encomendaSazonal?'📋 Gerar Pix com valor':'📋 Copiar';
  const info=document.createElement('small');info.id='caseirinhoReceiptCopyStatus';info.setAttribute('role','status');
  row.append(text,btn,info);
+ if(order?.encomendaSazonal){
+  small.textContent='💠 Pix da encomenda · '+brl(order.encomendaSazonal.depositDue);
+  value.textContent='Código com valor preenchido';
+  btn.addEventListener('click',async()=>{
+   btn.disabled=true;info.textContent='Consultando cobrança do pedido...';
+   try{
+    const cfg=window.CASEIRINHO_CONFIG||{},api=S(cfg.apiUrl).replace(/\/+$/,'');
+    if(!api||!order.id||!order.publicToken)throw Error('Abra Meus pedidos para gerar o Pix deste pedido.');
+    const resp=await fetch(api+'/api/v1/public/store/caseirinho/orders/'+encodeURIComponent(order.id)+'/pix',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:order.publicToken})});
+    const result=await resp.json();if(!resp.ok)throw Error(result.error||'Não foi possível gerar o Pix.');
+    const pix=result.pix;if(!pix||!S(pix.copiaECola).startsWith('000201')||!F(pix.valor)||N(pix.valor)<=0)throw Error('Cobrança incompleta.');
+    let field=row.querySelector('textarea');if(!field){field=document.createElement('textarea');field.readOnly=true;field.rows=3;field.setAttribute('aria-label','Código Pix copia e cola');field.style.cssText='width:100%;grid-column:1/-1;box-sizing:border-box';row.appendChild(field)}field.value=pix.copiaECola;
+    value.textContent=brl(pix.valor);
+    try{await navigator.clipboard.writeText(pix.copiaECola);info.textContent='✅ Pix de '+brl(pix.valor)+' copiado.';}catch(_){field.focus();field.select();const copied=document.execCommand('copy');info.textContent=copied?'✅ Pix copiado.':'Selecione e copie o código completo acima.';}
+   }catch(err){info.textContent=err.message+' Consulte também Meus pedidos.';}
+   finally{btn.disabled=false;}
+  });
+ }else btn.addEventListener('click',copyPix);
  return row;
 }
 function closeModal(){
@@ -134,8 +152,8 @@ function showMixed({season,regular,regularPaymentLabel='',onOrders}={}){
  const proof=document.createElement('section');proof.className='caseirinho-receipt-proof';
  const title=document.createElement('h3');title.textContent='🔔 Para liberar a produção, envie o comprovante do sinal';
  const detail=document.createElement('p');
- detail.textContent='Pague somente o sinal de '+brl(deposit)+' no CNPJ abaixo e envie a foto ou PDF do comprovante pelo WhatsApp. O Caseirinho verificará o pagamento. O valor do pedido comum não deve ser incluído neste PIX.';
- proof.append(title,detail,copyBlock(),whatsappButton(sc?[sc]:[],true,'📲 Enviar comprovante do sinal pelo WhatsApp'));
+ detail.textContent='Gere o código Pix com o sinal de '+brl(deposit)+' pelo botão abaixo e envie a foto ou PDF do comprovante pelo WhatsApp. O Caseirinho verificará o pagamento. O valor do pedido comum não deve ser incluído neste PIX.';
+ proof.append(title,detail,copyBlock(season),whatsappButton(sc?[sc]:[],true,'📲 Enviar comprovante do sinal pelo WhatsApp'));
  const small=document.createElement('small');small.textContent='A mensagem do WhatsApp é preparada apenas para a encomenda nº '+(sc||'informada')+'. Anexe o comprovante manualmente. O envio não confirma automaticamente o pagamento.';
  proof.appendChild(small);body.appendChild(proof);
  navigationButtons(actions,onOrders);
@@ -166,10 +184,10 @@ function showSingle({order,receiptNode,onOrders,publicPaymentLabel=''}={}){
  const proof=document.createElement('section');proof.className='caseirinho-receipt-proof';
  const title=document.createElement('h3');title.textContent='🔔 Envie seu comprovante após o pagamento';
  const text=document.createElement('p');text.textContent=seasonal?
-  'Pague apenas o sinal de 50% e anexe o comprovante no WhatsApp para conferência e início da produção.':
+  'Gere o Pix com o valor do sinal e anexe o comprovante no WhatsApp para conferência e início da produção.':
   'Após concluir o pagamento da modalidade escolhida, envie o comprovante no WhatsApp para conferência. Não significa pagamento aprovado.';
  proof.append(title,text);
- if(isPix(payment))proof.appendChild(copyBlock());
+ if(isPix(payment))proof.appendChild(copyBlock(seasonal?order:null));
  proof.appendChild(whatsappButton(code?[code]:[],seasonal,'📲 Enviar comprovante pelo WhatsApp'));
  body.appendChild(proof);
  navigationButtons(actions,onOrders);
