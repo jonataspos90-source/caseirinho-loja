@@ -162,6 +162,7 @@ function showMixed({season,regular,regularPaymentLabel='',onOrders}={}){
 function showSingle({order,receiptNode,onOrders,publicPaymentLabel=''}={}){
  if(!order)return false;
  const code=safeCode(order),seasonal=!!order.encomendaSazonal,payment=order.formaPagamento;
+ const onlinePix=isPix(payment)&&/MERCADO.?PAGO/.test(METHOD(payment));
  const {body,actions}=modal('Pedido '+(code?'nº '+code+' ':'')+'recebido!','Seu carrinho foi concluído. Acompanhe aqui os próximos passos para pagamento e produção.');
  const intro=section(seasonal?'🎄 Sua encomenda':'🛒 Seu pedido',code);
  intro.appendChild(pairLine('Total do pedido',brl(order.total),'Forma de pagamento: '+S(publicPaymentLabel||payment||'A definir')));
@@ -171,7 +172,7 @@ function showSingle({order,receiptNode,onOrders,publicPaymentLabel=''}={}){
  }else if(isCard(payment)){
   const p=document.createElement('p');p.className='caseirinho-receipt-note';p.textContent='Pague pelo ambiente seguro de cartão quando o link de pagamento estiver liberado. Não faça PIX para quitar uma compra em cartão.';intro.appendChild(p);
  }else if(isPix(payment)){
-  const p=document.createElement('p');p.className='caseirinho-receipt-note';p.textContent='No PIX de pedido comum, aguarde a liberação do QR Code em Meus pedidos antes de pagar.';intro.appendChild(p);
+  const p=document.createElement('p');p.className='caseirinho-receipt-note';p.textContent=onlinePix?'Gere o código Pix Copia e Cola abaixo.':'No PIX de pedido comum, aguarde a liberação do QR Code em Meus pedidos antes de pagar.';intro.appendChild(p);
  }
  body.appendChild(intro);
  if(receiptNode){
@@ -180,6 +181,9 @@ function showSingle({order,receiptNode,onOrders,publicPaymentLabel=''}={}){
   const details=document.createElement('details');details.className='caseirinho-receipt-details';
   const summary=document.createElement('summary');summary.textContent='Ver detalhes e condições do pedido';
   details.append(summary,receiptNode);body.appendChild(details);
+ }
+ if(onlinePix){
+  const note=document.createElement('p');note.className='caseirinho-receipt-note';note.textContent='O Mercado Pago confirmará o recebimento automaticamente. Use apenas o código Copia e Cola vinculado a este pedido; não envie Pix para outra chave.';body.appendChild(note);navigationButtons(actions,onOrders);return true;
  }
  const proof=document.createElement('section');proof.className='caseirinho-receipt-proof';
  const title=document.createElement('h3');title.textContent='🔔 Envie seu comprovante após o pagamento';
