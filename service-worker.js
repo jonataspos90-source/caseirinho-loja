@@ -1,4 +1,4 @@
-const CACHE='caseirinho-loja-v9.10.115-pix-feedback-20261129';
+const CACHE='caseirinho-loja-v9.10.116-pix-ton-manual-20261129';
 const PROMOTIONJS='./ecommerce-promotions-v910.js';
 const PROMOTIONJS_TAG='<script src="./ecommerce-promotions-v910.js?v=910181" defer></'+'script>';
 const HOTFIX931='./store-hotfix-v9-3-1.js';
