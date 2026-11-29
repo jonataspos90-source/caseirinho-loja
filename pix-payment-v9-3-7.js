@@ -38,7 +38,7 @@ function toast(msg){
 }
 function acceptedPix(o){
   const st=norm(o?.status||o?.payload?.status||'');
-  return st==='ACEITO'&&/PIX/i.test(S(o?.formaPagamento||o?.payload?.formaPagamento))&&!/MERCADO[ _-]?PAGO/i.test(S(o?.formaPagamento||o?.payload?.formaPagamento));
+  return st==='ACEITO'&&o?.encomendaSazonal?.depositStatus!=='PAID'&&o?.pagamentoPix?.status!=='CONFIRMADO_MANUALMENTE'&&/PIX/i.test(S(o?.formaPagamento||o?.payload?.formaPagamento))&&!/MERCADO[ _-]?PAGO/i.test(S(o?.formaPagamento||o?.payload?.formaPagamento));
 }
 function codeOf(o){return S(o?.codigo||o?.code||o?.id)}
 function findOrderFromCard(card){
@@ -47,10 +47,7 @@ function findOrderFromCard(card){
     const x=orders().find(o=>codeOf(o)===shown||S(o?.id)===shown);
     if(x)return x;
   }
-  const key=S(card?.querySelector('[data-copy-pix]')?.getAttribute('data-copy-pix')).replace(/\D/g,'');
-  const candidates=orders().filter(acceptedPix);
-  if(key){const same=[...candidates].reverse().find(o=>S(o?.pix?.chave).replace(/\D/g,'')===key);if(same)return same}
-  return [...candidates].reverse()[0]||null;
+  return null;
 }
 function latestAcceptedPix(){return [...orders()].reverse().find(acceptedPix)||null}
 function credentials(o){
@@ -89,8 +86,11 @@ function ensureCss(){
   .pix-card[data-pix-937="1"]{border:1px solid #d8c5a0;background:linear-gradient(145deg,#fffdf8,#f8f3e9);border-radius:16px;padding:14px;margin-top:12px}.pix-card[data-pix-937="1"] .pix-pay-actions{display:grid;gap:8px;margin-top:12px}.pix-card[data-pix-937="1"] .pix-pay-primary{border:0;border-radius:12px;padding:12px 14px;background:#0b6b4f;color:#fff;font-weight:900;cursor:pointer}.pix-card[data-pix-937="1"] .pix-pay-note{font-size:12px;color:#5f6368;line-height:1.45;margin-top:8px}.pix-checkout-note{grid-column:1/-1;border:1px solid #b7decf;background:#f2fbf7;color:#174c3c;border-radius:12px;padding:10px 12px;font-size:12px;line-height:1.45}.pix937-overlay{position:fixed;inset:0;z-index:2147483000;background:rgba(12,20,35,.68);display:flex;align-items:center;justify-content:center;padding:16px}.pix937-card{width:min(460px,96vw);max-height:94vh;overflow:auto;background:#fff;border-radius:22px;box-shadow:0 28px 90px rgba(0,0,0,.32);padding:20px}.pix937-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.pix937-head h2{margin:0;color:#0b6b4f;font-size:24px}.pix937-close{border:0;background:#f1f5f9;border-radius:10px;width:40px;height:40px;font-size:18px;cursor:pointer}.pix937-value{text-align:center;font-size:30px;font-weight:950;color:#172033;margin:10px 0}.pix937-qr{display:block;width:min(320px,80vw);height:auto;margin:8px auto 14px;border:10px solid #fff;border-radius:14px;box-shadow:0 5px 24px rgba(0,0,0,.10)}.pix937-info{border:1px solid #e2e8f0;border-radius:13px;padding:11px 12px;margin:10px 0;font-size:13px;line-height:1.5}.pix937-code{width:100%;min-height:92px;resize:none;border:1px solid #cbd5e1;border-radius:11px;padding:10px;font:11px ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all}.pix937-actions{display:grid;gap:9px;margin-top:12px}.pix937-actions button{border:0;border-radius:12px;padding:13px 14px;font-weight:900;cursor:pointer}.pix937-copy{background:#0b6b4f;color:#fff}.pix937-secondary{background:#eef2f7;color:#263238}.pix937-security{font-size:11px;color:#64748b;text-align:center;line-height:1.4;margin-top:10px}`;document.head.appendChild(st);
 }
 async function copyText(value,msg){
+  const field=document.querySelector('#pix937Overlay .pix937-code');
+  if(field&&field.value===value){field.focus();field.select();field.setSelectionRange(0,value.length);try{if(document.execCommand('copy')===true){toast(msg);return}}catch(_){}}
   try{await navigator.clipboard.writeText(value);toast(msg);return}catch(_){}
-  const t=document.createElement('textarea');t.value=value;t.style.position='fixed';t.style.opacity='0';document.body.appendChild(t);t.select();try{document.execCommand('copy');toast(msg)}catch(_){toast('Selecione e copie o código manualmente.')}t.remove();
+  if(field&&field.value===value){field.focus();field.select();toast('Toque e segure o código e escolha Copiar.');return}
+  toast('Não foi possível copiar automaticamente. Copie a chave exibida na tela.');
 }
 function closeModal(){document.getElementById('pix937Overlay')?.remove()}
 function showPix(o,pix){
@@ -132,7 +132,7 @@ function patchPixCards(){
     card.dataset.pix937='1';
     const oldTitle=card.querySelector('.pix-title');if(oldTitle&&oldTitle.textContent!=='💠 PIX disponível para pagamento')oldTitle.textContent='💠 PIX disponível para pagamento';
     const actions=document.createElement('div');actions.className='pix-pay-actions';actions.innerHTML=`<button class="pix-pay-primary" type="button" data-generate-pix-937>Gerar QR Code PIX</button><div class="pix-pay-note">Pague com o CNPJ do Caseirinho por qualquer banco. Depois, toque em “Já paguei” para avisar a equipe; o pedido só será confirmado após a conferência.</div>`;card.appendChild(actions);
-    actions.querySelector('[data-generate-pix-937]').onclick=()=>generate(actions.querySelector('[data-generate-pix-937]'),findOrderFromCard(card.closest('.order-card'))||latestAcceptedPix());
+    actions.querySelector('[data-generate-pix-937]').onclick=()=>generate(actions.querySelector('[data-generate-pix-937]'),findOrderFromCard(card.closest('.order-card')));
   });
 }
 function patchCheckout(){
