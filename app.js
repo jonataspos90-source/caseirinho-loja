@@ -675,20 +675,28 @@ function markActiveCategory(id,centerChip=false){
     row.querySelectorAll('[data-cat]').forEach(b=>b.classList.toggle('active',S(b.dataset.cat)===activeCategory));
     const btn=[...row.querySelectorAll('[data-cat]')].find(b=>S(b.dataset.cat)===activeCategory);
     if(centerChip&&btn){
-      const left=Math.max(0,btn.offsetLeft-(row.clientWidth-btn.offsetWidth)/2);
+      const left=Math.max(0,row.scrollLeft+btn.getBoundingClientRect().left-row.getBoundingClientRect().left-(row.clientWidth-btn.offsetWidth)/2);
       try{row.scrollTo({left,behavior:'smooth'})}catch(_){row.scrollLeft=left}
     }
   }
   updateCategoryHeader();
+}
+function categoryStickyHeight(){
+  const header=document.querySelector('header.top');
+  const tabs=document.querySelector('.hub-tabs');
+  const row=E('categories')?.closest('.category-row')||E('categories');
+  const height=el=>el&&el.getClientRects().length?el.getBoundingClientRect().height:0;
+  return Math.ceil(height(header)+height(tabs)+height(row));
 }
 function scrollToCategory(id){
   const root=E('products');
   const target=root&&[...root.querySelectorAll('[data-category-section]')].find(x=>S(x.dataset.categorySection)===S(id));
   if(!target)return false;
   markActiveCategory(id,true);
-  const margin=parseFloat(getComputedStyle(target).scrollMarginTop)||155;
+  const margin=categoryStickyHeight()+8;
   const top=Math.max(0,window.scrollY+target.getBoundingClientRect().top-margin);
-  window.scrollTo({top,behavior:'smooth'});
+  window.scrollTo({top,behavior:'auto'});
+  scheduleCategorySpy();
   return true;
 }
 function renderCategories(){
@@ -715,7 +723,7 @@ function syncActiveCategoryFromScroll(){
   if(!root)return;
   const sections=[...root.querySelectorAll('[data-category-section]')];
   if(!sections.length)return;
-  const marker=Math.min(220,Math.max(110,Math.round(window.innerHeight*.2)));
+  const marker=categoryStickyHeight()+12;
   let current=sections[0];
   for(const section of sections){
     if(section.getBoundingClientRect().top<=marker)current=section;
