@@ -915,7 +915,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}.wrap{width:min(
 .seasonal-finance-summary{background:#fff;border:1px solid #b4d4bc;border-radius:8px;padding:12px;margin:10px 0;font-weight:850;color:#1a643e;line-height:1.7}
 .seasonal-checkout small{color:#744529;line-height:1.5}
 @media(max-width:660px){.seasonal-banner-inner{grid-template-columns:1fr}.seasonal-cta{width:100%}.seasonal-products{grid-template-columns:repeat(2,minmax(0,1fr))}.seasonal-item img{height:115px}}
-@media(max-width:390px){.seasonal-products{grid-template-columns:1fr}}
+/* The seasonal mobile catalogue keeps two columns even on compact phones. */
 
 
 /* V9.10.72 — catálogo sob autoridade do ERP: indisponível visível e sem compra */

@@ -81,3 +81,27 @@
 #seasonalProducts[hidden],#seasonalPacks[hidden]{display:none!important}
 #seasonalProducts,#seasonalPacks{scroll-margin-top:calc(var(--seasonal-nav-top,130px) + 76px)}
 @media(max-width:420px){#seasonalCategoryFilter.seasonal-category-filter{gap:5px;padding:7px 6px}#seasonalCategoryFilter .seasonal-category-label{font-size:11px}#seasonalCategorySelect{font-size:13px}#seasonalCategoryFilter .seasonal-all-categories{padding:6px 7px;font-size:12px}}
+
+/* Consistent mobile seasonal cards, including compact iPhones and Android phones. */
+@media(max-width:720px){
+ #seasonalSection{-webkit-text-size-adjust:100%;text-size-adjust:100%;min-width:0}
+ #seasonalProducts.seasonal-products{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch;min-width:0}
+ #seasonalProducts .seasonal-item{min-width:0;width:100%;max-width:100%;box-sizing:border-box;border-radius:15px}
+ #seasonalProducts .seasonal-item>img{display:block;width:100%;height:auto;aspect-ratio:1.12 / 1;object-fit:cover;object-position:center;flex:0 0 auto}
+ #seasonalProducts .seasonal-item-content{min-width:0;box-sizing:border-box;padding:clamp(9px,2.6vw,15px);gap:8px;flex:1}
+ #seasonalProducts .seasonal-item h3{font-size:clamp(14px,3.7vw,17px);line-height:1.25;overflow-wrap:anywhere;min-width:0}
+ #seasonalProducts .seasonal-grade .seasonal-variant-options{grid-template-columns:minmax(0,1fr);gap:7px;margin:8px 0}
+ #seasonalProducts .seasonal-variant-options button{min-width:0;width:100%;min-height:44px;margin:0;padding:8px;box-sizing:border-box;font-size:14px;line-height:1.3;white-space:normal}
+ #seasonalProducts .seasonal-variant-options button small{font-size:12px;line-height:1.3}
+ #seasonalProducts .seasonal-item p{font-size:12px;line-height:1.45;overflow-wrap:anywhere;margin:4px 0}
+ #seasonalProducts .seasonal-item [data-season-add]{min-height:44px;width:100%;box-sizing:border-box;font-size:12px;line-height:1.25;white-space:normal;overflow-wrap:anywhere}
+ #seasonalProducts .seasonal-price{font-size:17px}
+ #seasonalCategorySelect{font-size:16px;min-width:0;-webkit-appearance:menulist;appearance:auto}
+ #seasonalCategoryFilter{max-width:100%;box-sizing:border-box}
+ #seasonalSection{padding-bottom:calc(35px + env(safe-area-inset-bottom,0px))}
+}
+@media(max-width:350px){
+ #seasonalProducts.seasonal-products{gap:7px}
+ #seasonalProducts .seasonal-item-content{padding:8px}
+ #seasonalCategoryFilter .seasonal-category-label{display:none}
+}

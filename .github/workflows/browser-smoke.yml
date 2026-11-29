@@ -16,7 +16,7 @@ jobs:
       - name: Instalar navegador de testes
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.58.2
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium webkit
       - name: Inicializar loja de testes
         run: |
           PORT=8080 node static-server.js > /tmp/caseirinho-browser-smoke.log 2>&1 &
@@ -28,3 +28,4 @@ jobs:
         run: |
           node caseirinho-browser-smoke-20261119.cjs
           node caseirinho-pix-browser-20261121.cjs
+          node seasonal-mobile-layout-20261129.cjs
