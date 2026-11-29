@@ -4,6 +4,31 @@ const B=window.CaseirinhoSeasonalBridge;
 const {S,N,A,esc,money,roundMoney,cartCatalogProducts,promoApi,selectedSeasonalCampaign,seasonalCampaign,E,quickAdd,modeChanged,renderSeasonalCheckout,toast}=B;
 let seasonStoreCategory='',seasonStoreCampaign='',seasonStoreVariants=new Map(),seasonPackDrafts=new Map();
 const seasonCurrent=()=>seasonalCampaign(B.getSelectedCampaignId());
+function seasonNavOffset(){
+ const header=document.querySelector('.top'),tabs=document.getElementById('caseirinhoHubTabs');
+ const height=el=>el&&el.getClientRects().length?el.getBoundingClientRect().height:0;
+ const top=Math.ceil(height(header)+height(tabs));
+ document.documentElement.style.setProperty('--seasonal-nav-top',top+'px');
+ return top;
+}
+function seasonGoToCategory(){
+ const root=E('seasonalProducts'),packs=E('seasonalPacks'),menu=E('seasonalCategoryFilter');
+ const target=root&&!root.hidden?root:packs&&!packs.hidden?packs:menu;
+ if(!target)return;
+ requestAnimationFrame(()=>{
+  const offset=seasonNavOffset()+(target===menu?0:menu?.getBoundingClientRect().height||0)+12;
+  const top=Math.max(0,window.scrollY+target.getBoundingClientRect().top-offset);
+  window.scrollTo({top,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+ });
+}
+window.addEventListener('resize',seasonNavOffset,{passive:true});
+if(window.ResizeObserver){
+ const observer=new ResizeObserver(seasonNavOffset);
+ const header=document.querySelector('.top');
+ if(header)observer.observe(header);
+ // The shop hub inserts its navigation after this script has loaded.
+ window.addEventListener('load',()=>{const tabs=document.getElementById('caseirinhoHubTabs');if(tabs)observer.observe(tabs);seasonNavOffset();},{once:true});
+}
 function seasonalMerchFilterCategory(p,grades){
  return S(p.categoryId||grades.find(g=>g.id===p.gradeId)?.categoryId||'');
 }
@@ -52,10 +77,21 @@ function seasonStoreMerchRender(){
  // Um produto participante aparece apenas no seu Pack Virtual, nunca duplicado na vitrine comum.
  const packProductIds=new Set(packs.flatMap(p=>A(p.productIds).map(S)));
  const regularProducts=products.filter(p=>!packProductIds.has(S(p.id)));
- E('seasonalCategoryFilter').innerHTML='<button type="button" data-season-category="" class="'+(!seasonStoreCategory?'active':'')+'">🍽️ Todos</button>'+
-  categories.map(cat=>'<button type="button" data-season-category="'+esc(cat.id)+'" class="'+(seasonStoreCategory===cat.id?'active':'')+'">'+
-   esc(cat.emoji||'🍽️')+' '+esc(cat.name)+'</button>').join('');
+ // Keep a compact category menu accessible while browsing; omit empty categories.
+ const availableCategories=categories.filter(cat=>products.some(p=>seasonalMerchFilterCategory(p,grades)===cat.id));
+ if(seasonStoreCategory&&!availableCategories.some(cat=>cat.id===seasonStoreCategory))seasonStoreCategory='';
+ const menu=E('seasonalCategoryFilter');
+ const menuKey=JSON.stringify([seasonStoreCategory,availableCategories.map(cat=>[cat.id,cat.name,cat.emoji])]);
+ if(menu.dataset.menuKey!==menuKey){
+  menu.innerHTML='<label class="seasonal-category-label" for="seasonalCategorySelect">🍽️ Categorias</label>'+
+   '<select id="seasonalCategorySelect" aria-label="Escolher categoria de encomendas"><option value="" '+(!seasonStoreCategory?'selected':'')+'>Todos os produtos</option>'+
+   availableCategories.map(cat=>'<option value="'+esc(cat.id)+'" '+(seasonStoreCategory===cat.id?'selected':'')+'>'+esc(cat.name)+'</option>').join('')+
+   '</select><button type="button" class="seasonal-all-categories" data-season-category="" '+(!seasonStoreCategory?'disabled':'')+'>Todos</button>';
+  menu.dataset.menuKey=menuKey;
+ }
+ seasonNavOffset();
  const visible=p=>!seasonStoreCategory||seasonalMerchFilterCategory(p,grades)===seasonStoreCategory;
+ const visiblePacks=packs.filter(pack=>products.some(p=>A(pack.productIds).includes(p.id)&&visible(p)));
  const cards=[];
  for(const grade of grades){
   const variants=regularProducts.filter(p=>p.gradeId===grade.id&&visible(p));
@@ -70,10 +106,16 @@ function seasonStoreMerchRender(){
    '<small>Pedido mínimo: '+N(p.minQuantity)+(N(p.maxQuantity)>0?' · máximo: '+N(p.maxQuantity):'')+'</small>'+
    '<button type="button" data-season-add="'+esc(p.id)+'" '+(!opened?'disabled':'')+'>🎁 Adicionar à encomenda</button></div></article>');
  }
- root.innerHTML=cards.join('')||'<p>Nenhum produto nesta categoria.</p>';
- E('seasonalPacks').innerHTML=packs.length?'<h3 class="seasonal-pack-title">🎁 Packs Virtuais de Encomendas — Monte o seu!</h3>'+
-  '<div class="seasonal-pack-grid">'+packs.map(p=>seasonalPackMarkup(p,c,opened)).join('')+'</div>':'';
- E('seasonalPacks').querySelectorAll('[data-season-pack]').forEach(seasonStorePackStatus);
+ root.innerHTML=cards.join('')||(!visiblePacks.length?'<p>Nenhum produto nesta categoria.</p>':'');
+ root.hidden=!cards.length&&visiblePacks.length>0;
+ const packRoot=E('seasonalPacks');
+ packRoot.hidden=!visiblePacks.length;
+ // Show the chosen category's products first. Packs remain first in the general view.
+ if(seasonStoreCategory){if(root.nextElementSibling!==packRoot)root.after(packRoot);}
+ else if(packRoot.nextElementSibling!==root)root.before(packRoot);
+ packRoot.innerHTML=visiblePacks.length?'<h3 class="seasonal-pack-title">🎁 Packs Virtuais de Encomendas — Monte o seu!</h3>'+
+  '<div class="seasonal-pack-grid">'+visiblePacks.map(p=>seasonalPackMarkup(p,c,opened)).join('')+'</div>':'';
+ packRoot.querySelectorAll('[data-season-pack]').forEach(seasonStorePackStatus);
 }
 window.CaseirinhoSeasonalMerch={render:seasonStoreMerchRender};
 B.renderCampaigns();
@@ -114,11 +156,18 @@ async function seasonStorePackAdd(card){
 }
 document.addEventListener('click',e=>{
  const category=e.target.closest?.('[data-season-category]');
- if(category){seasonStoreCategory=category.dataset.seasonCategory;seasonStoreMerchRender();return;}
+ if(category){seasonStoreCategory=category.dataset.seasonCategory;seasonStoreMerchRender();seasonGoToCategory();return;}
  const variant=e.target.closest?.('[data-season-variant]');
  if(variant){seasonStoreVariants.set(variant.dataset.grade,variant.dataset.seasonVariant);seasonStoreMerchRender();return;}
  const pack=e.target.closest?.('[data-season-pack-add]');
  if(pack)seasonStorePackAdd(pack.closest('[data-season-pack]'));
+});
+document.addEventListener('change',e=>{
+ if(e.target.id==='seasonalCategorySelect'){
+  seasonStoreCategory=S(e.target.value);
+  seasonStoreMerchRender();
+  seasonGoToCategory();
+ }
 });
 document.addEventListener('input',e=>{
  if(e.target.closest?.('[data-season-pack-qty]')){

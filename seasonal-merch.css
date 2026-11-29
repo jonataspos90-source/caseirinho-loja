@@ -66,3 +66,18 @@
 .seasonal-bestdeal-message.is-ready{color:#075c3d;background:#e5f7e6;border-radius:10px;padding:9px}
 .seasonal-bestdeal-card .seasonal-pack-action:not(:disabled){background:#7b1734;box-shadow:0 4px 12px #7b17343b}
 @media(max-width:640px){.seasonal-packs:has(.seasonal-bestdeal-card){padding:10px}.seasonal-bestdeal-comparison>span{font-size:27px}.seasonal-bestdeal-stepper button{min-width:32px}}
+
+/* Navigation: one compact sticky menu keeps the selected category reachable. */
+#seasonalCategoryFilter.seasonal-category-filter{
+ position:sticky;top:var(--seasonal-nav-top,calc(var(--hub-top-height,72px) + 61px));z-index:56;
+ display:flex;flex-wrap:nowrap;align-items:center;gap:8px;background:#fffdf8;
+ padding:9px 10px;margin:12px 0 16px;border:1px solid #c8ddd0;border-radius:14px;
+ box-shadow:0 5px 14px #153f2e15;scroll-margin-top:calc(var(--seasonal-nav-top,130px) + 8px);
+}
+#seasonalCategoryFilter .seasonal-category-label{font-size:12px;font-weight:850;color:#064d39;white-space:nowrap}
+#seasonalCategorySelect{flex:1;min-width:0;max-width:100%;min-height:42px;padding:7px 8px;border:1px solid #b9d5c4;border-radius:9px;background:#fff;color:#064d39;font:inherit;font-size:14px;font-weight:750;cursor:pointer}
+#seasonalCategoryFilter .seasonal-all-categories{flex:0 0 auto;min-height:42px;padding:7px 10px;border-radius:9px;font-size:13px;background:#064d39;color:white}
+#seasonalCategoryFilter .seasonal-all-categories:disabled{opacity:.45;cursor:default}
+#seasonalProducts[hidden],#seasonalPacks[hidden]{display:none!important}
+#seasonalProducts,#seasonalPacks{scroll-margin-top:calc(var(--seasonal-nav-top,130px) + 76px)}
+@media(max-width:420px){#seasonalCategoryFilter.seasonal-category-filter{gap:5px;padding:7px 6px}#seasonalCategoryFilter .seasonal-category-label{font-size:11px}#seasonalCategorySelect{font-size:13px}#seasonalCategoryFilter .seasonal-all-categories{padding:6px 7px;font-size:12px}}
