@@ -156,6 +156,20 @@
     @media(max-width:420px){#navInstagram span{font-size:8px}}
   </style>
 <script src="./order-amounts.js?v=20261008"></script>
+  <style id="caseirinho-hours-flow-fix-20261129">
+    /* O quadro de horários faz parte do fluxo da página, sem sobrepor o menu fixo. */
+    #storeHoursBanner .caseirinho-hours-shell { flex-direction:column; align-items:stretch; }
+    #storeHoursBanner .caseirinho-hours-actions { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); width:100%; align-items:start; }
+    #storeHoursBanner .caseirinho-hours-actions:has(.caseirinho-hours-detail[open]) { grid-template-columns:minmax(0,1fr); }
+    #storeHoursBanner .caseirinho-hours-actions:has(.caseirinho-hours-shop[hidden]) { grid-template-columns:minmax(0,1fr); }
+    #storeHoursBanner .caseirinho-hours-detail { min-width:0; width:100%; }
+    #storeHoursBanner .caseirinho-hours-detail summary { width:100%; text-align:center; }
+    #storeHoursBanner .caseirinho-hours-detail:not([open]) .caseirinho-hours-week { display:none; }
+    #storeHoursBanner .caseirinho-hours-detail[open] .caseirinho-hours-week { position:static!important; inset:auto!important; z-index:auto!important; width:100%; min-width:0; max-width:100%; box-sizing:border-box; margin-top:8px; display:grid; }
+    #storeHoursBanner .caseirinho-hours-day { align-items:center; flex-wrap:wrap; font-size:14px; gap:6px 12px; }
+    #storeHoursBanner .caseirinho-hours-day strong { text-align:right; margin-left:auto; }
+    #storeHoursBanner .caseirinho-hours-shop { min-width:0; white-space:normal; text-align:center; }
+  </style>
 </head>
 <body class="customer-identification-required">
   <section id="customerIdentityGate" role="dialog" aria-modal="true" aria-labelledby="identityTitle" aria-describedby="identityIntro">
