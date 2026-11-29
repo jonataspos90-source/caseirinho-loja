@@ -1915,7 +1915,7 @@ async function pollCustomerOrders(){
 
     if(hasHistory){
       const afterOrders=await syncCustomerHistory();
-      if(E('ordersCardsArea')&&JSON.stringify(afterOrders)!==JSON.stringify(beforeOrders)){E('ordersCardsArea').innerHTML=ordersCardsHtml(afterOrders);wireOrdersView()}
+      if(E('ordersCardsArea')&&JSON.stringify(afterOrders)!==JSON.stringify(beforeOrders)){E('ordersCardsArea').innerHTML=ordersCardsHtml(afterOrders);wireOrdersView(afterOrders)}
       for(const after of afterOrders.slice(-20)){
         const before=beforeMap.get(S(after.id))||{};
         if(JSON.stringify(after)!==JSON.stringify(before)){
@@ -1931,7 +1931,7 @@ async function pollCustomerOrders(){
       if(JSON.stringify(after)!==JSON.stringify(before))saveOrderUpdate(after);
       await notifyOrderChange(before,after);
     }
-    if(E('ordersCardsArea')){E('ordersCardsArea').innerHTML=ordersCardsHtml(ownOrders(readJson(ORDERS_KEY,[])));wireOrdersView()}
+    if(E('ordersCardsArea')){const orders=ownOrders(readJson(ORDERS_KEY,[]));E('ordersCardsArea').innerHTML=ordersCardsHtml(orders);wireOrdersView(orders)}
   }finally{
     pollBusy=false;
   }
@@ -2398,10 +2398,12 @@ function canChangeOrderPayment(o){
     !['IMPORTADO','IMPORTANDO'].includes(integration)&&
     !['APROVADO','ESTORNADO','CANCELADO'].includes(status);
 }
-async function editOrderPayment(id){
-  const orders=readJson(ORDERS_KEY,[]);
-  const order=orders.find(o=>S(o?.id)===S(id));
-  if(!order?.publicToken)return toast('Recupere este pedido antes de alterar o pagamento.');
+async function editOrderPayment(id,renderedOrders){
+  const orders=ownOrders(readJson(ORDERS_KEY,[]));
+  const local=orders.find(o=>S(o?.id)===S(id));
+  const rendered=A(renderedOrders).find(o=>S(o?.id)===S(id));
+  const order=rendered?.publicToken?rendered:local;
+  if(!order?.publicToken){toast('Confirme seu WhatsApp e o número do pedido para recuperar o acesso.');return recoverOrdersForm();}
   if(!canChangeOrderPayment(order))return toast('A alteração de pagamento já não está disponível para este pedido.');
   await loadMercadoPagoConfig();
   const options=order.encomendaSazonal?['PIX_SINAL_50_MANUAL']:paymentOptionsForRegular();
@@ -2495,7 +2497,7 @@ function wireOrdersView(renderedOrders){
     closeOverlay(E('simpleOverlay'));
     E('catalogSection')?.scrollIntoView({behavior:'smooth'});
   });
-  root.querySelectorAll('[data-edit-payment]').forEach(b=>b.onclick=()=>editOrderPayment(b.dataset.editPayment));
+  root.querySelectorAll('[data-edit-payment]').forEach(b=>b.onclick=()=>editOrderPayment(b.dataset.editPayment,renderedOrders));
   root.querySelectorAll('[data-mp-pay]').forEach(b=>b.onclick=()=>{
     const local=ownOrders(readJson(ORDERS_KEY,[])).find(o=>S(o.id)===S(b.dataset.mpPay));
     const rendered=A(renderedOrders).find(o=>S(o.id)===S(b.dataset.mpPay));
