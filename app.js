@@ -113,14 +113,16 @@ function mpStatusHtml(o){
   if(status==='CANCELADO')return'<div class="cx-note">⚠️ Cobrança cancelada. Solicite análise da loja antes de tentar novamente.</div>';
   if(!mercadoPagoOnline)return'<div class="cx-note">🕘 Não conseguimos consultar os meios de pagamento agora. Atualize o pedido para tentar novamente; nenhuma cobrança foi confirmada.</div>';
   if(!mpPayable(o))return'<div class="cx-note">🕘 O pagamento poderá ser realizado assim que o valor final do pedido e da entrega estiver definido.</div>';
-  return'<div class="cx-note">🔐 Próxima etapa: escolha Pix ou cartão para pagar. O pedido só será considerado pago após a confirmação bancária.</div>'+
+  return'<div class="cx-note">🔐 '+(paymentGroup(o.formaPagamento)==='PIX'?'Gere o Pix Copia e Cola e pague no aplicativo do seu banco.':'Pague com cartão pelo ambiente seguro.')+' O pedido só será considerado pago após a confirmação bancária.</div>'+
     '<button class="primary" data-mp-pay="'+esc(o.id)+'" type="button">'+(paymentGroup(o.formaPagamento)==='PIX'?'Gerar Pix Copia e Cola':'Pagar com cartão')+'</button>';
 }
 function showPixCopyAndPaste(order,pix){
+  const codeValue=S(pix?.copiaECola).trim();
+  if(!/^000201[\s\S]+6304[0-9A-Fa-f]{4}$/.test(codeValue))throw Error('Código Pix incompleto ou inválido. Não efetue o pagamento.');
   document.getElementById('pixOnlineDialog')?.remove();
   const overlay=document.createElement('div');overlay.id='pixOnlineDialog';
   overlay.style.cssText='position:fixed;inset:0;z-index:2147483000;background:#0009;display:grid;place-items:center;padding:16px';
-  overlay.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="pixOnlineTitle" style="background:white;border-radius:18px;padding:22px;width:min(460px,100%);max-height:90vh;overflow:auto"><h2 id="pixOnlineTitle">Pix — pague com qualquer banco</h2><p>Pedido ${esc(order.codigo||order.id)}</p><p>Copie o código, abra o aplicativo do seu banco e escolha <b>Pix → Copia e Cola</b>.</p><label for="pixOnlineCode">Código Pix Copia e Cola</label><textarea id="pixOnlineCode" readonly style="width:100%;min-height:110px;overflow-wrap:anywhere">${esc(pix.copiaECola)}</textarea><button type="button" class="primary" id="pixOnlineCopy">Copiar código Pix</button><p role="status" id="pixOnlineMessage">O pedido ficará pendente até a confirmação bancária.</p><button type="button" class="soft" id="pixOnlineClose">Fechar</button></section>`;
+  overlay.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="pixOnlineTitle" style="background:white;border-radius:18px;padding:22px;width:min(460px,100%);max-height:90vh;overflow:auto"><h2 id="pixOnlineTitle">Pix — pague com qualquer banco</h2><p>Pedido ${esc(order.codigo||order.id)} · <b>${money(order.encomendaSazonal?.depositDue??order.total)}</b></p><p>Copie o código, abra o aplicativo do seu banco e escolha <b>Pix → Copia e Cola</b>.</p><label for="pixOnlineCode">Código Pix Copia e Cola</label><textarea id="pixOnlineCode" readonly style="width:100%;min-height:110px;overflow-wrap:anywhere">${esc(pix.copiaECola)}</textarea><button type="button" class="primary" id="pixOnlineCopy">Copiar código Pix</button><p role="status" id="pixOnlineMessage">O pedido ficará pendente até a confirmação bancária.</p><button type="button" class="soft" id="pixOnlineClose">Fechar</button></section>`;
   document.body.appendChild(overlay);
   const close=()=>{overlay.remove();document.removeEventListener('keydown',onKey);};
   const onKey=e=>{if(e.key==='Escape')close();};
@@ -128,8 +130,11 @@ function showPixCopyAndPaste(order,pix){
   E('pixOnlineClose').onclick=close;
   E('pixOnlineCopy').onclick=async()=>{
     const code=E('pixOnlineCode');
-    try{if(!navigator.clipboard?.writeText)throw Error();await navigator.clipboard.writeText(pix.copiaECola);E('pixOnlineMessage').textContent='Código copiado! Abra o aplicativo do seu banco para pagar.';}
-    catch(_){code.focus();code.select();code.setSelectionRange(0,code.value.length);const copied=document.execCommand('copy');E('pixOnlineMessage').textContent=copied?'Código copiado! Abra o aplicativo do seu banco para pagar.':'Selecione e copie o código acima para pagar no seu banco.';}
+    code.focus();code.select();code.setSelectionRange(0,code.value.length);
+    let copied=false;
+    try{copied=document.execCommand('copy')}catch(_){}
+    if(!copied){try{if(!navigator.clipboard?.writeText)throw Error();await navigator.clipboard.writeText(codeValue);copied=true}catch(_){}}
+    E('pixOnlineMessage').textContent=copied?'Código copiado. No banco, escolha Pix Copia e Cola e confira o valor antes de pagar.':'Não foi possível copiar automaticamente. Pressione o código acima, escolha Selecionar tudo e Copiar. Depois cole no banco.';
   };
   E('pixOnlineCopy').focus();
 }
@@ -150,7 +155,7 @@ async function startMercadoPagoPayment(order,button){
       throw Error('Link de pagamento inválido. Não prossiga.');
     window.location.assign(url.href);
   }catch(error){toast(S(error?.message||'Falha ao gerar pagamento.'));
-    if(button){button.disabled=false;button.textContent='Escolher Pix ou cartão'}
+    if(button){button.disabled=false;button.textContent=paymentGroup(order.formaPagamento)==='PIX'?'Gerar Pix Copia e Cola':'Pagar com cartão'}
   }
 }
 
