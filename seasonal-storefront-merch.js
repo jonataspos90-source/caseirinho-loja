@@ -32,9 +32,14 @@ if(window.ResizeObserver){
 function seasonalMerchFilterCategory(p,grades){
  return S(p.categoryId||grades.find(g=>g.id===p.gradeId)?.categoryId||'');
 }
+function seasonalVariantsByPrice(variants){
+ return variants.slice().sort((a,b)=>N(a.price)-N(b.price));
+}
 function seasonalGradeMarkup(grade,variants,open){
+ // Cheapest first, independent of the order returned by the API.
+ variants=seasonalVariantsByPrice(variants);
+ // Only an explicit customer selection overrides the cheapest default.
  const current=variants.find(p=>p.id===seasonStoreVariants.get(grade.id))||variants[0];
- seasonStoreVariants.set(grade.id,current.id);
  const photo=current.image||grade.image||variants.find(x=>x.id===grade.coverId)?.image||variants.find(x=>x.image)?.image||'';
  return '<article class="seasonal-item seasonal-grade" data-season-grade="'+esc(grade.id)+'">'+
  (photo?'<img class="seasonal-grade-photo" src="'+esc(photo)+'" alt="'+esc(grade.name)+'" loading="lazy">':'')+
