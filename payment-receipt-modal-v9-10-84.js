@@ -46,21 +46,34 @@ function copyBlock(order=null){
  const info=document.createElement('small');info.id='caseirinhoReceiptCopyStatus';info.setAttribute('role','status');
  row.append(text,btn,info);
  if(order?.encomendaSazonal){
-  small.textContent='💠 Pix da encomenda · '+brl(order.encomendaSazonal.depositDue);
-  value.textContent='Código com valor preenchido';
+  const minimum=N(order.encomendaSazonal.depositDue),total=N(order.total);
+  small.textContent='💠 Pix Ton · escolha quanto pagar';
+  value.textContent='Sinal mínimo '+brl(minimum);
+  const choose=document.createElement('div');choose.style.cssText='grid-column:1/-1;display:grid;gap:8px';
+  choose.innerHTML='<label>Valor a pagar agora (R$)<input type="number" inputmode="decimal" step="0.01" min="'+minimum.toFixed(2)+'" max="'+total.toFixed(2)+'" value="'+minimum.toFixed(2)+'" style="width:100%;font-size:18px"></label><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" data-min>50% · '+brl(minimum)+'</button><button type="button" data-full>100% · '+brl(total)+'</button></div><small data-balance>Saldo previsto: '+brl(total-minimum)+'</small>';
+  row.insertBefore(choose,btn);const input=choose.querySelector('input');
+  const refresh=()=>{row.querySelector('textarea')?.remove();row.querySelector('[data-copy-generated]')?.remove();info.textContent='';value.textContent='Sinal mínimo '+brl(minimum);choose.querySelector('[data-balance]').textContent=input.checkValidity()&&input.value!==''?'Saldo previsto: '+brl(Math.round((total-input.valueAsNumber)*100)/100):'Informe um valor entre '+brl(minimum)+' e '+brl(total);};
+  input.oninput=refresh;choose.querySelector('[data-min]').onclick=()=>{input.value=minimum.toFixed(2);refresh()};choose.querySelector('[data-full]').onclick=()=>{input.value=total.toFixed(2);refresh()};
+  btn.textContent='Gerar Pix Copia e Cola';
   btn.addEventListener('click',async()=>{
+   if(!input.checkValidity()||input.value===''){info.textContent='Informe um valor válido.';return;}
+   const amount=input.valueAsNumber;
+   if(!Number.isFinite(amount)||amount<minimum||amount>total){info.textContent='Valor fora do limite permitido.';return;}
+   input.disabled=true;choose.querySelectorAll('button').forEach(b=>b.disabled=true);
    btn.disabled=true;info.textContent='Consultando cobrança do pedido...';
    try{
     const cfg=window.CASEIRINHO_CONFIG||{},api=S(cfg.apiUrl).replace(/\/+$/,'');
     if(!api||!order.id||!order.publicToken)throw Error('Abra Meus pedidos para gerar o Pix deste pedido.');
-    const resp=await fetch(api+'/api/v1/public/store/caseirinho/orders/'+encodeURIComponent(order.id)+'/pix',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:order.publicToken})});
+    const resp=await fetch(api+'/api/v1/public/store/caseirinho/orders/'+encodeURIComponent(order.id)+'/pix',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:order.publicToken,amount})});
     const result=await resp.json();if(!resp.ok)throw Error(result.error||'Não foi possível gerar o Pix.');
-    const pix=result.pix;if(!pix||!S(pix.copiaECola).startsWith('000201')||!F(pix.valor)||N(pix.valor)<=0)throw Error('Cobrança incompleta.');
+    const pix=result.pix;if(!pix||!S(pix.copiaECola).startsWith('000201')||!F(pix.valor)||Math.round(N(pix.valor)*100)!==Math.round(amount*100))throw Error('Código ou valor divergente. Não pague.');
     let field=row.querySelector('textarea');if(!field){field=document.createElement('textarea');field.readOnly=true;field.rows=3;field.setAttribute('aria-label','Código Pix copia e cola');field.style.cssText='width:100%;grid-column:1/-1;box-sizing:border-box';row.appendChild(field)}field.value=pix.copiaECola;
     value.textContent=brl(pix.valor);
-    try{await navigator.clipboard.writeText(pix.copiaECola);info.textContent='✅ Pix de '+brl(pix.valor)+' copiado.';}catch(_){field.focus();field.select();const copied=document.execCommand('copy');info.textContent=copied?'✅ Pix copiado.':'Selecione e copie o código completo acima.';}
+    let copy=row.querySelector('[data-copy-generated]');if(!copy){copy=document.createElement('button');copy.type='button';copy.dataset.copyGenerated='1';copy.textContent='Copiar código Pix';row.appendChild(copy);}
+    copy.onclick=async()=>{field.focus();field.select();field.setSelectionRange(0,field.value.length);let ok=false;try{ok=document.execCommand('copy')===true}catch(_){}if(!ok){try{await navigator.clipboard.writeText(field.value);ok=true}catch(_){}}info.textContent=ok?'✅ Pix de '+brl(pix.valor)+' copiado.':'Toque e segure o código e escolha Copiar.';};
+    info.textContent='Código de '+brl(pix.valor)+' gerado. Toque em Copiar código Pix. Confirmação manual.';
    }catch(err){info.textContent=err.message+' Consulte também Meus pedidos.';}
-   finally{btn.disabled=false;}
+   finally{btn.disabled=false;input.disabled=false;choose.querySelectorAll('button').forEach(b=>b.disabled=false);}
   });
  }else btn.addEventListener('click',copyPix);
  return row;
@@ -138,7 +151,7 @@ function showMixed({season,regular,regularPaymentLabel='',onOrders}={}){
  const seasonal=section('🎄 1. Encomenda',sc);
  seasonal.appendChild(pairLine('Valor total da encomenda',brl(season.total),'Valor confirmado pelo servidor'));
  seasonal.appendChild(pairLine('💚 SINAL VIA PIX',brl(deposit),'Este é o valor do PIX para iniciar a produção após confirmação','due'));
- seasonal.appendChild(pairLine('📦 Restante na entrega/retirada',brl(balance),'Não pague esse saldo antecipadamente','later'));
+ seasonal.appendChild(pairLine('📦 Restante na entrega/retirada',brl(balance),'Saldo previsto se pagar somente o mínimo','later'));
  body.appendChild(seasonal);
  const normal=section('🛒 2. Pedido comum',rc);
  normal.appendChild(pairLine('Valor do pedido comum',brl(regular.total),'Forma de pagamento: '+publicMethod,'due-regular'));
@@ -167,8 +180,8 @@ function showSingle({order,receiptNode,onOrders,publicPaymentLabel=''}={}){
  const intro=section(seasonal?'🎄 Sua encomenda':'🛒 Seu pedido',code);
  intro.appendChild(pairLine('Total do pedido',brl(order.total),'Forma de pagamento: '+S(publicPaymentLabel||payment||'A definir')));
  if(seasonal){
-  intro.appendChild(pairLine('💚 Pagar via PIX agora (sinal de 50%)',brl(order.encomendaSazonal.depositDue),'A produção começa após confirmação','due'));
-  intro.appendChild(pairLine('📦 Saldo na entrega/retirada',brl(order.encomendaSazonal.balanceDue),'Não pague 100% antecipadamente','later'));
+  intro.appendChild(pairLine('💚 Sinal mínimo via Pix (50%)',brl(order.encomendaSazonal.depositDue),'A produção começa após confirmação','due'));
+  intro.appendChild(pairLine('📦 Saldo na entrega/retirada',brl(order.encomendaSazonal.balanceDue),'Saldo previsto se pagar somente o mínimo','later'));
  }else if(isCard(payment)){
   const p=document.createElement('p');p.className='caseirinho-receipt-note';p.textContent='Pague pelo ambiente seguro de cartão quando o link de pagamento estiver liberado. Não faça PIX para quitar uma compra em cartão.';intro.appendChild(p);
  }else if(isPix(payment)){
@@ -188,7 +201,7 @@ function showSingle({order,receiptNode,onOrders,publicPaymentLabel=''}={}){
  const proof=document.createElement('section');proof.className='caseirinho-receipt-proof';
  const title=document.createElement('h3');title.textContent='🔔 Envie seu comprovante após o pagamento';
  const text=document.createElement('p');text.textContent=seasonal?
-  'Gere o Pix com o valor do sinal e anexe o comprovante no WhatsApp para conferência e início da produção.':
+  'Escolha o valor entre o sinal mínimo e o total, gere o Pix e anexe o comprovante no WhatsApp para conferência e início da produção.':
   'Após concluir o pagamento da modalidade escolhida, envie o comprovante no WhatsApp para conferência. Não significa pagamento aprovado.';
  proof.append(title,text);
  if(isPix(payment))proof.appendChild(copyBlock(seasonal?order:null));
