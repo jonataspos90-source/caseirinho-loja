@@ -81,10 +81,10 @@ function proofBanner({codes=[],seasonal=false,pix=false,compact=false,online=fal
  el.append(title,desc);
  if(seasonal){
   const special=document.createElement('p');special.className='caseirinho-proof-special';
-  special.textContent='🎄 Encomendas: envie o comprovante do sinal de 50%. O restante será pago na entrega ou retirada. Não pague duas vezes.';
+  special.textContent='🎄 Encomendas: escolha entre o sinal mínimo e o total pelo botão de Pix do pedido. Envie o comprovante do valor pago. Não pague duas vezes.';
   el.appendChild(special);
  }
- if(pix)el.appendChild(cnpjLine({manual:!online}));
+ if(pix&&!seasonal)el.appendChild(cnpjLine({manual:!online}));
  el.appendChild(action(codes,seasonal));
  const fine=document.createElement('small');
  fine.textContent='O WhatsApp abre com uma mensagem pronta e o número do pedido. Anexe o comprovante na conversa. O envio não confirma automaticamente o pagamento.';
@@ -109,7 +109,7 @@ function checkoutPix(){
   const heading=document.createElement('b');heading.textContent='💠 PIX CASEIRINHO · '+(selected==='PIX_SINAL_50_MANUAL'?'SINAL DE 50%':'IDENTIFICAÇÃO DO RECEBEDOR');
   const body=document.createElement('p');
   body.textContent=isManual?'Use o CNPJ abaixo como chave PIX, seguindo os valores e a liberação do seu pedido.':'Use o código PIX gerado pelo ambiente seguro de pagamento; o CNPJ abaixo identifica o Caseirinho.';
-  const line=cnpjLine({manual:isManual});
+  const line=selected==='PIX_SINAL_50_MANUAL'?document.createTextNode('Escolha o valor e gere o Pix Copia e Cola após o aceite do pedido.'):cnpjLine({manual:isManual});
   const help=document.createElement('small');
   help.textContent='Pagou? Envie o comprovante pelo WhatsApp para conferência. A produção só começa após confirmação do recebimento.';
   notice.append(heading,body,line,help);
