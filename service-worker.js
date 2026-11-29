@@ -1,4 +1,4 @@
-const CACHE='caseirinho-loja-v9.10.117-pix-ton-manual-20261129';
+const CACHE='caseirinho-loja-v9.10.118-pix-valor-flexivel-20261129';
 const PROMOTIONJS='./ecommerce-promotions-v910.js';
 const PROMOTIONJS_TAG='<script src="./ecommerce-promotions-v910.js?v=910181" defer></'+'script>';
 const HOTFIX931='./store-hotfix-v9-3-1.js';
@@ -35,7 +35,7 @@ const HOTFIX933_TAG='<script src="./store-hotfix-v9-3-3.js?v=937"></'+'script>';
 const HOTFIX934_TAG='<script src="./store-hotfix-v9-3-4.js?v=9490"></'+'script>';
 const HOTFIX935_TAG='<script src="./store-hotfix-v9-3-5.js?v=9490"></'+'script>';
 const PARMESAO936_TAG='<script src="./checkout-parmesao-v9-3-6.js?v=91090"></'+'script>';
-const PIX937_TAG='<script src="./pix-payment-v9-3-7.js?v=9371"></'+'script>';
+const PIX937_TAG='<script src="./pix-payment-v9-3-7.js?v=9374-ton-valor"></'+'script>';
 const REV938_TAG='<script src="./order-revision-v9-3-8.js?v=9381"></'+'script>';
 const PIX939_TAG='<script src="./pix-payment-ensure-v9-3-9.js?v=9490"></'+'script>';
 const RECEIPT941_TAG='<script src="./order-receipt-pdf-v9-4-1.js?v=9490"></'+'script>';
@@ -61,7 +61,7 @@ const HOURSJS_TAG='<script src="./store-hours-banner-v9-10-87.js?v=20261116-2" d
 const HOURSCSS_TAG='<link rel="stylesheet" href="./store-hours-banner-v9-10-87.css?v=20261116-2">';
 const RECEIPTJS='./payment-receipt-modal-v9-10-84.js';
 const RECEIPTCSS='./payment-receipt-modal-v9-10-84.css';
-const RECEIPTJS_TAG='<script src="./payment-receipt-modal-v9-10-84.js?v=20261129-pix-dinamico-1" defer></'+'script>';
+const RECEIPTJS_TAG='<script src="./payment-receipt-modal-v9-10-84.js?v=20261129-pix-valor-flexivel-1" defer></'+'script>';
 const RECEIPTCSS_TAG='<link rel="stylesheet" href="./payment-receipt-modal-v9-10-84.css?v=20261114-mixed-choice-2">';
 const PROOFJS='./payment-proof-whatsapp-v9-10-83.js';
 const PROOFCSS='./payment-proof-whatsapp-v9-10-83.css';
