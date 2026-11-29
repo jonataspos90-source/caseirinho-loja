@@ -947,7 +947,7 @@ function renderSeasonalCheckout(){
  E('seasonalCheckoutTitle').textContent=c.title+' · 50% no pedido e o restante na '+(E('mode').value==='ENTREGA'?'entrega':'retirada');
  const checkoutNotice=E('seasonalCheckoutNotice');
  if(checkoutNotice)checkoutNotice.textContent=c.status==='ABERTA'
-  ?'A produção é confirmada após o recebimento do sinal. Não pague o valor total antecipadamente.'
+  ?'A produção é confirmada após o recebimento do sinal mínimo. Você pode pagar até o valor total.'
   :'🔒 Esta campanha não está aceitando novas encomendas. Os itens já existentes no carrinho não podem ser finalizados até a reabertura. Não realize o pagamento.';
  const select=E('seasonalFulfillmentDate'),prev=select.value;
  select.innerHTML='<option value="">Selecione a data da encomenda</option>'+c.fulfillmentDates.map(date=>'<option value="'+esc(date)+'">'+esc(seasonalDateBR(date))+'</option>').join('');
@@ -1552,7 +1552,7 @@ function updateMpCheckoutGuidance(){
   hint.hidden=!mpSelected(selected)&&selected!==PIX_CNPJ_LABEL&&selected!=='PIX_SINAL_50_MANUAL';
   if(hint.hidden)return;
   if(selected==='PIX_SINAL_50_MANUAL'){
-    hint.innerHTML='<b>💚 Encomenda: sinal de 50% via Pix</b><br>Chave Pix CNPJ: <b>69.195.483/0001-23</b>. Após finalizar, pague apenas o valor do sinal informado no pedido. O restante será recebido na entrega/retirada e a produção só começa após conferência bancária.';
+    hint.innerHTML='<b>💚 Encomenda: sinal de 50% via Pix</b><br>Chave Pix CNPJ: <b>69.195.483/0001-23</b>. Após o aceite, escolha quanto pagar: do sinal mínimo até o total. O código Pix terá o valor escolhido; o saldo restante será cobrado na entrega/retirada.';
     return;
   }
   if(selected===MP_PIX_LABEL){hint.innerHTML='<b>💚 Pix Copia e Cola com confirmação automática</b><br>O código será gerado com o valor do pedido ou sinal, sem redirecionar para outro checkout. Pague no aplicativo do seu banco. Informe um e-mail válido.';return;}
@@ -1721,7 +1721,8 @@ async function confirmDeliveryExperience(){
     actions:[{label:'Voltar',value:false},{label:'Continuar pedido',value:true,primary:true}]
   });
 }
-function pixCard(pix){
+function pixCard(pix,order){
+  if(order?.encomendaSazonal){if(order.encomendaSazonal.depositStatus==='PAID'||!/PIX/i.test(S(order.formaPagamento))||mpSelected(order.formaPagamento))return '';return '<div class="pix-card" data-pix-937="1"><b>Pix Ton · sinal mínimo '+money(order.encomendaSazonal.depositDue)+'</b><p>Escolha de 50% até 100% e gere o código com valor preenchido.</p><button class="primary" type="button" data-seasonal-pix-order="'+esc(order.id)+'">Escolher valor e copiar Pix</button></div>';}
   if(!pix?.chave)return'';
   return `<div class="pix-card"><div class="pix-title">💠 PIX disponível</div>
     <div><small>Chave PIX</small><b class="pix-key">${esc(pix.chave)}</b></div>
@@ -1794,6 +1795,7 @@ async function shippingDecision(o,accept){
   }catch(err){toast(err.message);setTimeout(()=>pollCustomerOrders(),250);return false}
 }
 function bindCustomerExperienceActions(root=document){
+  root.querySelectorAll('[data-seasonal-pix-order]').forEach(b=>b.onclick=async()=>{try{if(!window.CaseirinhoPixPayment937?.generateForOrder)throw Error('Atualize a loja para gerar o Pix.');await window.CaseirinhoPixPayment937.generateForOrder(b.dataset.seasonalPixOrder);}catch(e){toast(e.message||'Não foi possível gerar o Pix.')}});
   root.querySelectorAll('[data-copy-pix]').forEach(b=>b.onclick=async()=>{
     const value=b.getAttribute('data-copy-pix')||'';
     try{await navigator.clipboard.writeText(value);toast('Chave PIX copiada.')}catch(_){toast('Não foi possível copiar. Selecione a chave manualmente.')}
@@ -1871,7 +1873,7 @@ async function notifyOrderChange(before,after){
   if(st==='ACEITO'&&old!=='ACEITO'&&!seen[acceptKey]){
     markNotice(acceptKey);
     await customerDialog({title:'Seu pedido foi aceito!',icon:'🎉',
-      html:`<p>Pedido <b>${esc(after.codigo||after.id)}</b> confirmado pela loja.</p>${pixCard(after.pix)}${norm(after.modalidade)==='ENTREGA'?`<div class="cx-note">Horário de entrega: <b>${esc(orderTimeText(after))}</b></div>`:''}`});
+      html:`<p>Pedido <b>${esc(after.codigo||after.id)}</b> confirmado pela loja.</p>${pixCard(after.pix,after)}${norm(after.modalidade)==='ENTREGA'?`<div class="cx-note">Horário de entrega: <b>${esc(orderTimeText(after))}</b></div>`:''}`});
     bindCustomerExperienceActions(customerModal());return;
   }
   const h=orderTimeText(after),oldH=orderTimeText(before||{});
@@ -2288,7 +2290,7 @@ async function submitOrder(ev){
         ${afterHours?.closed?'<div class="cx-note">🕘 Pedido feito fora do expediente. Atendimento a partir de <b>'+esc(afterHours.nextOpening)+'</b>. Entrega/retirada sujeita à confirmação da loja.</div>':''}
 
         ${mpSelected(saved.formaPagamento)?(result.freteStatus==='COTACAO_PENDENTE'?'<div class="cx-note">🕘 Seu link de pagamento online será liberado quando o Caseirinho confirmar disponibilidade e frete. Acompanhe em Meus pedidos.</div>':'<div class="cx-note">💳 Pagamento online aguardando aprovação. Use a modalidade escolhida para pagar.</div><button class="primary" type="button" id="mpPayNow">'+(saved.formaPagamento===MP_PIX_LABEL?'Gerar Pix Copia e Cola':'Abrir pagamento seguro')+'</button>'):''}
-        ${result.encomendaSazonal?'<div class="cx-note" style="background:#eaf7e9;border-color:#b8d5b5"><b>🎄 Encomenda especial · '+esc(result.encomendaSazonal.campaignTitle)+'</b><br>Data: '+esc(seasonalDateBR(result.encomendaSazonal.fulfillmentDate))+'<br>💚 Sinal de 50%: <b>'+money(result.encomendaSazonal.depositDue)+'</b> — pagamento pendente de confirmação.<br>'+(mpSelected(saved.formaPagamento)?'Use somente o código Pix gerado acima.':'<b>Chave Pix: 69.195.483/0001-23</b> <button class="soft" type="button" data-copy-season-pix>📋 Copiar CNPJ</button>')+'<br>📦 Restante na entrega/retirada: <b>'+money(result.encomendaSazonal.balanceDue)+'</b><br>Produção após confirmação do sinal.</div>':''}
+        ${result.encomendaSazonal?'<div class="cx-note" style="background:#eaf7e9;border-color:#b8d5b5"><b>🎄 Encomenda especial · '+esc(result.encomendaSazonal.campaignTitle)+'</b><br>Data: '+esc(seasonalDateBR(result.encomendaSazonal.fulfillmentDate))+'<br>💚 Sinal de 50%: <b>'+money(result.encomendaSazonal.depositDue)+'</b> — pagamento pendente de confirmação.<br>'+(mpSelected(saved.formaPagamento)?'Use somente o código Pix gerado acima.':'Após o aceite, escolha o valor em Meus pedidos e gere o Pix Copia e Cola.')+'<br>📦 Restante na entrega/retirada: <b>'+money(result.encomendaSazonal.balanceDue)+'</b><br>Produção após confirmação do sinal.</div>':''}
         ${esc(freightText)}<br>
         ${window.JohnOrderAmounts.lines(saved).map(([label,value])=>esc(label)+': <b>'+esc(value)+'</b>').join('<br>')}<br>
         <button class="soft" type="button" id="openSavedOrders" style="margin-top:9px">Acompanhar pedido</button>
@@ -2467,7 +2469,7 @@ function ordersCardsHtml(orders){
       ${awaiting?`<div class="freight-decision"><b>🛵 Novo valor de entrega aguardando sua resposta</b><div>Frete: <strong>${money(o.valorFrete)}</strong> · Total atualizado: <strong>${money(o.total)}</strong></div><div class="order-actions"><button class="soft" data-shipping-no="${esc(o.id)}" type="button">Não, cancelar pedido</button><button class="primary" data-shipping-yes="${esc(o.id)}" type="button">Sim, aprovar frete</button></div></div>`:''}
       ${st==='AGUARDANDO_ACEITE_ERP'?'<div class="cx-note ok">✅ Você aceitou o novo frete. Agora o pedido aguarda o aceite final da loja.</div>':''}
       ${st==='FRETE_RECUSADO_CLIENTE'||st==='CANCELADO'?`<div class="result err">🛑 <b>Pedido cancelado</b><br>${esc(msg||'Você não aceitou o valor da entrega. Caso queira prosseguir, faça um novo pedido.')}</div>`:''}
-      ${st==='ACEITO'?`<div class="result"><b>🎉 Seu pedido foi aceito!</b>${delivery?`<br>Horário de entrega: <b>${esc(orderTimeText(o))}</b>`:''}</div>${mpSelected(o.formaPagamento)?'':pixCard(o.pix)}`:''}
+      ${st==='ACEITO'?`<div class="result"><b>🎉 Seu pedido foi aceito!</b>${delivery?`<br>Horário de entrega: <b>${esc(orderTimeText(o))}</b>`:''}</div>${mpSelected(o.formaPagamento)?'':pixCard(o.pix,o)}`:''}
       ${st==='REJEITADO'?`<div class="result err">❌ <b>Pedido rejeitado</b><br>${esc(msg||'Seu pedido não pôde ser aceito. Entre em contato conosco se precisar de ajuda.')}</div>`:''}
       ${o.encomendaConfirmacao?.status==='PENDENTE'?'<div class="cx-note">🕘 Aguardando confirmação de disponibilidade e prazo da loja.</div>':''}
       ${o.encomendaConfirmacao?.status==='CONFIRMADO'?'<div class="cx-note ok">✅ Disponibilidade analisada pelo Caseirinho. Confira a atualização abaixo.</div>':''}
