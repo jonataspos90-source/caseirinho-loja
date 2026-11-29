@@ -57,12 +57,12 @@ const MP_CREDIT_LABEL='Cartão de crédito online (Mercado Pago)';
  const MP_DEBIT_LABEL='Cartão de débito online (Mercado Pago)';
  const MP_PIX_LABEL='Pix online (Mercado Pago)';
  const PIX_CNPJ_LABEL='Pix pelo QR Code do CNPJ (conferência manual)';
- const MP_PAYMENT_OPTIONS=[MP_CREDIT_LABEL,MP_DEBIT_LABEL,MP_PIX_LABEL];
+ const MP_PAYMENT_OPTIONS=[MP_CREDIT_LABEL,MP_DEBIT_LABEL];
  // Visualização somente da interface: nunca cria pedidos ou cobranças.
  const PAYMENT_UI_PREVIEW=new URLSearchParams(location.search).get('preview_cartoes')==='1';
 // Preserve the gateway method as the option value sent to the API.
  // Only its customer-facing name is neutral (no change to financial processing).
- const paymentPublicLabel=x=>x==='PIX_SINAL_50_MANUAL'?'Pix · Sinal de 50% (conferência manual)':x===MP_CREDIT_LABEL?'Cartão de crédito':x===MP_DEBIT_LABEL?'Cartão de débito':x===MP_PIX_LABEL?'Pix Copia e Cola (confirmação automática)':x===PIX_CNPJ_LABEL?'Pix via QR Code (CNPJ) — confirmação manual':x;
+ const paymentPublicLabel=x=>x==='PIX_SINAL_50_MANUAL'?'Pix Ton · Sinal de 50% (conferência manual)':x===MP_CREDIT_LABEL?'Cartão de crédito':x===MP_DEBIT_LABEL?'Cartão de débito':x===MP_PIX_LABEL?'Pix Copia e Cola (confirmação automática)':x===PIX_CNPJ_LABEL?'Pix Ton · Copia e Cola ou CNPJ (conferência manual)':x;
  const mpSelected=x=>norm(x).includes('MERCADO_PAGO');
  function paymentGroup(method){
    const key=norm(method);
@@ -73,7 +73,7 @@ const MP_CREDIT_LABEL='Cartão de crédito online (Mercado Pago)';
    return key||'OUTRO';
  }
  function paymentOptionsFor(mode){
-   if(seasonalCampaignId)return catalogConnected?[...(mercadoPagoOnline&&(!seasonalCartParts().regular.length||mixedOrderMode==='ENCOMENDA_UNICA')?[MP_PIX_LABEL]:[]),'PIX_SINAL_50_MANUAL']:[];
+   if(seasonalCampaignId)return catalogConnected?['PIX_SINAL_50_MANUAL']:[];
    const onsite=A(catalog.loja?.formasPagamento).filter(x=>S(x).trim()&&!mpSelected(x)&&!['A_DEFINIR','NAO_DEFINIDO'].includes(norm(x)));
    const online=(mercadoPagoOnline||PAYMENT_UI_PREVIEW)&&catalogConnected?MP_PAYMENT_OPTIONS:[];
    const source=catalogConnected?[...online,PIX_CNPJ_LABEL,...onsite]:[];
@@ -112,6 +112,7 @@ function mpStatusHtml(o){
   if(status==='RECUSADO')return'<div class="cx-note">❌ Pagamento recusado. Consulte a loja antes de tentar novamente.</div>';
   if(status==='CANCELADO')return'<div class="cx-note">⚠️ Cobrança cancelada. Solicite análise da loja antes de tentar novamente.</div>';
   if(!mercadoPagoOnline)return'<div class="cx-note">🕘 Não conseguimos consultar os meios de pagamento agora. Atualize o pedido para tentar novamente; nenhuma cobrança foi confirmada.</div>';
+  if(o.formaPagamento===MP_PIX_LABEL&&!o.pagamentoOnline?.status)return'<div class="cx-note">O Pix automático está suspenso. Se ainda não pagou, utilize Alterar pagamento e selecione Pix Ton. Se já pagou, consulte a loja antes de pagar novamente.</div>';
   if(!mpPayable(o))return'<div class="cx-note">🕘 O pagamento poderá ser realizado assim que o valor final do pedido e da entrega estiver definido.</div>';
   return'<div class="cx-note">🔐 '+(paymentGroup(o.formaPagamento)==='PIX'?'Gere o Pix Copia e Cola e pague no aplicativo do seu banco.':'Pague com cartão pelo ambiente seguro.')+' O pedido só será considerado pago após a confirmação bancária.</div>'+
     '<button class="primary" data-mp-pay="'+esc(o.id)+'" type="button">'+(paymentGroup(o.formaPagamento)==='PIX'?'Gerar Pix Copia e Cola':'Pagar com cartão')+'</button>';
@@ -2140,7 +2141,7 @@ async function submitOrder(ev){
   if(seasonalCampaignId&&seasonalCartParts().regular.length&&seasonalCartParts().seasonal.length&&mixedOrderMode==='SEPARADOS'){
     return submitMixedOrder(ev);
   }
-  if(seasonalCampaignId&&!['PIX_SINAL_50_MANUAL',MP_PIX_LABEL].includes(paymentChoice))return toast('Escolha Pix Copia e Cola ou Pix pela chave CNPJ para o sinal.');
+  if(seasonalCampaignId&&paymentChoice!=='PIX_SINAL_50_MANUAL')return toast('Escolha Pix manual pela Ton para o sinal.');
   if(paymentChoice===MP_PIX_LABEL&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(S(E('cEmail').value).trim())){E('cEmail').focus();return toast('Informe um e-mail válido para gerar o Pix Copia e Cola.');}
   const mode=E('mode').value;
   if(!mode)return toast('Selecione Retirada ou Entrega.');
@@ -2403,7 +2404,7 @@ async function editOrderPayment(id){
   if(!order?.publicToken)return toast('Recupere este pedido antes de alterar o pagamento.');
   if(!canChangeOrderPayment(order))return toast('A alteração de pagamento já não está disponível para este pedido.');
   await loadMercadoPagoConfig();
-  const options=order.encomendaSazonal?['PIX_SINAL_50_MANUAL',...(mercadoPagoOnline?[MP_PIX_LABEL]:[])]:paymentOptionsForRegular();
+  const options=order.encomendaSazonal?['PIX_SINAL_50_MANUAL']:paymentOptionsForRegular();
   if(!options.length)return toast('Nenhuma forma de pagamento está disponível neste momento.');
   openSimple('Alterar forma de pagamento',`
     <form id="paymentChangeForm" class="checkout" style="margin-top:12px">
