@@ -57,12 +57,12 @@ const MP_CREDIT_LABEL='Cartão de crédito online (Mercado Pago)';
  const MP_DEBIT_LABEL='Cartão de débito online (Mercado Pago)';
  const MP_PIX_LABEL='Pix online (Mercado Pago)';
  const PIX_CNPJ_LABEL='Pix pelo QR Code do CNPJ (conferência manual)';
- const MP_PAYMENT_OPTIONS=[MP_CREDIT_LABEL,MP_DEBIT_LABEL];
+ const MP_PAYMENT_OPTIONS=[MP_CREDIT_LABEL,MP_DEBIT_LABEL,MP_PIX_LABEL];
  // Visualização somente da interface: nunca cria pedidos ou cobranças.
  const PAYMENT_UI_PREVIEW=new URLSearchParams(location.search).get('preview_cartoes')==='1';
 // Preserve the gateway method as the option value sent to the API.
  // Only its customer-facing name is neutral (no change to financial processing).
- const paymentPublicLabel=x=>x==='PIX_SINAL_50_MANUAL'?'Pix · Sinal de 50% (conferência manual)':x===MP_CREDIT_LABEL?'Cartão de crédito':x===MP_DEBIT_LABEL?'Cartão de débito':x===MP_PIX_LABEL?'Pix online':x===PIX_CNPJ_LABEL?'Pix via QR Code (CNPJ) — confirmação manual':x;
+ const paymentPublicLabel=x=>x==='PIX_SINAL_50_MANUAL'?'Pix · Sinal de 50% (conferência manual)':x===MP_CREDIT_LABEL?'Cartão de crédito':x===MP_DEBIT_LABEL?'Cartão de débito':x===MP_PIX_LABEL?'Pix Copia e Cola (confirmação automática)':x===PIX_CNPJ_LABEL?'Pix via QR Code (CNPJ) — confirmação manual':x;
  const mpSelected=x=>norm(x).includes('MERCADO_PAGO');
  function paymentGroup(method){
    const key=norm(method);
@@ -73,12 +73,12 @@ const MP_CREDIT_LABEL='Cartão de crédito online (Mercado Pago)';
    return key||'OUTRO';
  }
  function paymentOptionsFor(mode){
-   if(seasonalCampaignId)return catalogConnected?['PIX_SINAL_50_MANUAL']:[];
+   if(seasonalCampaignId)return catalogConnected?[...(mercadoPagoOnline&&(!seasonalCartParts().regular.length||mixedOrderMode==='ENCOMENDA_UNICA')?[MP_PIX_LABEL]:[]),'PIX_SINAL_50_MANUAL']:[];
    const onsite=A(catalog.loja?.formasPagamento).filter(x=>S(x).trim()&&!mpSelected(x)&&!['A_DEFINIR','NAO_DEFINIDO'].includes(norm(x)));
    const online=(mercadoPagoOnline||PAYMENT_UI_PREVIEW)&&catalogConnected?MP_PAYMENT_OPTIONS:[];
    const source=catalogConnected?[...online,PIX_CNPJ_LABEL,...onsite]:[];
    const seen=new Set();
-   return source.filter(x=>{const k=paymentGroup(x);if(seen.has(k))return false;seen.add(k);return true});
+   return source.filter(x=>{const k=x===MP_PIX_LABEL?'PIX_DINAMICO':paymentGroup(x);if(seen.has(k))return false;seen.add(k);return true});
  }
  function renderBankPixField(){E('bankPixRow')?.remove()}
 
@@ -107,7 +107,7 @@ function mpPayable(o){
 function mpStatusHtml(o){
   if(!mpSelected(o?.formaPagamento))return'';
   const status=norm(o?.pagamentoOnline?.status);
-  if(status==='APROVADO')return'<div class="cx-note ok">✅ Pagamento confirmado. Acompanhe o andamento do pedido.</div>';
+  if(status==='APROVADO')return'<div class="cx-note ok">✅ '+(o.encomendaSazonal?'Sinal confirmado. Acompanhe o saldo e a data de entrega.':'Pagamento confirmado. Acompanhe o andamento do pedido.')+'</div>';
   if(status==='ESTORNADO')return'<div class="cx-note">⚠️ Pagamento estornado. Aguarde orientações da loja.</div>';
   if(status==='RECUSADO')return'<div class="cx-note">❌ Pagamento recusado. Consulte a loja antes de tentar novamente.</div>';
   if(status==='CANCELADO')return'<div class="cx-note">⚠️ Cobrança cancelada. Solicite análise da loja antes de tentar novamente.</div>';
@@ -144,6 +144,7 @@ async function startMercadoPagoPayment(order,button){
     });
     if(out.pix?.copiaECola){showPixCopyAndPaste(order,out.pix);if(button){button.disabled=false;button.textContent='Ver código Pix'}return;}
     if(out.pending)throw Error('O banco está gerando seu Pix. Clique novamente em alguns segundos.');
+    if(paymentGroup(order.formaPagamento)==='PIX')throw Error('Código Pix indisponível. Não será aberto outro checkout; consulte o pedido e tente novamente.');
     const url=new URL(S(out.url));
     if(url.protocol!=='https:'||!/(^|\.)mercadopago\.com(\.br)?$/.test(url.hostname))
       throw Error('Link de pagamento inválido. Não prossiga.');
@@ -1005,6 +1006,7 @@ function renderSeasonalCheckout(){
   mixedOptions.querySelectorAll('input[name="mixedOrderChoice"]').forEach(input=>input.addEventListener('change',()=>{
    if(!input.checked)return;
    mixedOrderMode=input.value;
+   renderCheckoutConfig();
    renderSeasonalCheckout();
   }));
  }
@@ -1541,6 +1543,7 @@ function updateMpCheckoutGuidance(){
     hint.innerHTML='<b>💚 Encomenda: sinal de 50% via Pix</b><br>Chave Pix CNPJ: <b>69.195.483/0001-23</b>. Após finalizar, pague apenas o valor do sinal informado no pedido. O restante será recebido na entrega/retirada e a produção só começa após conferência bancária.';
     return;
   }
+  if(selected===MP_PIX_LABEL){hint.innerHTML='<b>💚 Pix Copia e Cola com confirmação automática</b><br>O código será gerado com o valor do pedido ou sinal, sem redirecionar para outro checkout. Pague no aplicativo do seu banco. Informe um e-mail válido.';return;}
   if(selected===PIX_CNPJ_LABEL){
     hint.innerHTML='<b>💠 Pix pelo CNPJ do Caseirinho</b><br>O QR Code do CNPJ <b>69.195.483/0001-23</b> ficará disponível em “Meus pedidos” depois que a loja aceitar o pedido. Após pagar, toque em <b>Já paguei</b> para avisar a equipe. O pedido continuará pendente até a conferência do extrato.';
     return;
@@ -2126,7 +2129,8 @@ async function submitOrder(ev){
   if(seasonalCampaignId&&seasonalCartParts().regular.length&&seasonalCartParts().seasonal.length&&mixedOrderMode==='SEPARADOS'){
     return submitMixedOrder(ev);
   }
-  if(seasonalCampaignId&&paymentChoice!=='PIX_SINAL_50_MANUAL')return toast('Para encomendas, escolha Pix de 50% de sinal.');
+  if(seasonalCampaignId&&!['PIX_SINAL_50_MANUAL',MP_PIX_LABEL].includes(paymentChoice))return toast('Escolha Pix Copia e Cola ou Pix pela chave CNPJ para o sinal.');
+  if(paymentChoice===MP_PIX_LABEL&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(S(E('cEmail').value).trim())){E('cEmail').focus();return toast('Informe um e-mail válido para gerar o Pix Copia e Cola.');}
   const mode=E('mode').value;
   if(!mode)return toast('Selecione Retirada ou Entrega.');
   if(seasonalCampaignId){
@@ -2271,8 +2275,8 @@ async function submitOrder(ev){
         ${window.JohnOrderAmounts.celebration(saved)?`<strong style="color:#166534">${esc(window.JohnOrderAmounts.celebration(saved))}</strong><br>`:''}
         ${afterHours?.closed?'<div class="cx-note">🕘 Pedido feito fora do expediente. Atendimento a partir de <b>'+esc(afterHours.nextOpening)+'</b>. Entrega/retirada sujeita à confirmação da loja.</div>':''}
 
-        ${mpSelected(saved.formaPagamento)?(result.freteStatus==='COTACAO_PENDENTE'?'<div class="cx-note">🕘 Seu link de pagamento online será liberado quando o Caseirinho confirmar disponibilidade e frete. Acompanhe em Meus pedidos.</div>':'<div class="cx-note">💳 Pagamento online aguardando aprovação. Você escolherá uma forma disponível no ambiente seguro de pagamento.</div><button class="primary" type="button" id="mpPayNow">Abrir pagamento seguro</button>'):''}
-        ${result.encomendaSazonal?'<div class="cx-note" style="background:#eaf7e9;border-color:#b8d5b5"><b>🎄 Encomenda especial · '+esc(result.encomendaSazonal.campaignTitle)+'</b><br>Data: '+esc(seasonalDateBR(result.encomendaSazonal.fulfillmentDate))+'<br>💚 Sinal de 50%: <b>'+money(result.encomendaSazonal.depositDue)+'</b> — pagamento pendente de confirmação.<br><b>Chave Pix: 69.195.483/0001-23</b> <button class="soft" type="button" data-copy-season-pix>📋 Copiar CNPJ</button><br>📦 Restante na entrega/retirada: <b>'+money(result.encomendaSazonal.balanceDue)+'</b><br>Produção após confirmação do sinal.</div>':''}
+        ${mpSelected(saved.formaPagamento)?(result.freteStatus==='COTACAO_PENDENTE'?'<div class="cx-note">🕘 Seu link de pagamento online será liberado quando o Caseirinho confirmar disponibilidade e frete. Acompanhe em Meus pedidos.</div>':'<div class="cx-note">💳 Pagamento online aguardando aprovação. Use a modalidade escolhida para pagar.</div><button class="primary" type="button" id="mpPayNow">'+(saved.formaPagamento===MP_PIX_LABEL?'Gerar Pix Copia e Cola':'Abrir pagamento seguro')+'</button>'):''}
+        ${result.encomendaSazonal?'<div class="cx-note" style="background:#eaf7e9;border-color:#b8d5b5"><b>🎄 Encomenda especial · '+esc(result.encomendaSazonal.campaignTitle)+'</b><br>Data: '+esc(seasonalDateBR(result.encomendaSazonal.fulfillmentDate))+'<br>💚 Sinal de 50%: <b>'+money(result.encomendaSazonal.depositDue)+'</b> — pagamento pendente de confirmação.<br>'+(mpSelected(saved.formaPagamento)?'Use somente o código Pix gerado acima.':'<b>Chave Pix: 69.195.483/0001-23</b> <button class="soft" type="button" data-copy-season-pix>📋 Copiar CNPJ</button>')+'<br>📦 Restante na entrega/retirada: <b>'+money(result.encomendaSazonal.balanceDue)+'</b><br>Produção após confirmação do sinal.</div>':''}
         ${esc(freightText)}<br>
         ${window.JohnOrderAmounts.lines(saved).map(([label,value])=>esc(label)+': <b>'+esc(value)+'</b>').join('<br>')}<br>
         <button class="soft" type="button" id="openSavedOrders" style="margin-top:9px">Acompanhar pedido</button>
@@ -2388,7 +2392,7 @@ async function editOrderPayment(id){
   if(!order?.publicToken)return toast('Recupere este pedido antes de alterar o pagamento.');
   if(!canChangeOrderPayment(order))return toast('A alteração de pagamento já não está disponível para este pedido.');
   await loadMercadoPagoConfig();
-  const options=paymentOptionsFor(norm(order.modalidade));
+  const options=order.encomendaSazonal?['PIX_SINAL_50_MANUAL',...(mercadoPagoOnline?[MP_PIX_LABEL]:[])]:paymentOptionsForRegular();
   if(!options.length)return toast('Nenhuma forma de pagamento está disponível neste momento.');
   openSimple('Alterar forma de pagamento',`
     <form id="paymentChangeForm" class="checkout" style="margin-top:12px">
@@ -2449,7 +2453,7 @@ function ordersCardsHtml(orders){
       ${awaiting?`<div class="freight-decision"><b>🛵 Novo valor de entrega aguardando sua resposta</b><div>Frete: <strong>${money(o.valorFrete)}</strong> · Total atualizado: <strong>${money(o.total)}</strong></div><div class="order-actions"><button class="soft" data-shipping-no="${esc(o.id)}" type="button">Não, cancelar pedido</button><button class="primary" data-shipping-yes="${esc(o.id)}" type="button">Sim, aprovar frete</button></div></div>`:''}
       ${st==='AGUARDANDO_ACEITE_ERP'?'<div class="cx-note ok">✅ Você aceitou o novo frete. Agora o pedido aguarda o aceite final da loja.</div>':''}
       ${st==='FRETE_RECUSADO_CLIENTE'||st==='CANCELADO'?`<div class="result err">🛑 <b>Pedido cancelado</b><br>${esc(msg||'Você não aceitou o valor da entrega. Caso queira prosseguir, faça um novo pedido.')}</div>`:''}
-      ${st==='ACEITO'?`<div class="result"><b>🎉 Seu pedido foi aceito!</b>${delivery?`<br>Horário de entrega: <b>${esc(orderTimeText(o))}</b>`:''}</div>${pixCard(o.pix)}`:''}
+      ${st==='ACEITO'?`<div class="result"><b>🎉 Seu pedido foi aceito!</b>${delivery?`<br>Horário de entrega: <b>${esc(orderTimeText(o))}</b>`:''}</div>${mpSelected(o.formaPagamento)?'':pixCard(o.pix)}`:''}
       ${st==='REJEITADO'?`<div class="result err">❌ <b>Pedido rejeitado</b><br>${esc(msg||'Seu pedido não pôde ser aceito. Entre em contato conosco se precisar de ajuda.')}</div>`:''}
       ${o.encomendaConfirmacao?.status==='PENDENTE'?'<div class="cx-note">🕘 Aguardando confirmação de disponibilidade e prazo da loja.</div>':''}
       ${o.encomendaConfirmacao?.status==='CONFIRMADO'?'<div class="cx-note ok">✅ Disponibilidade analisada pelo Caseirinho. Confira a atualização abaixo.</div>':''}
