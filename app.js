@@ -138,23 +138,29 @@ function showPixCopyAndPaste(order,pix){
   };
   E('pixOnlineCopy').focus();
 }
+function showPaymentFeedback(button,message,error=false){
+  if(!button?.isConnected){if(message)toast(message);return;}
+  let feedback=button.nextElementSibling;
+  if(!feedback?.classList.contains('mp-inline-feedback')){feedback=document.createElement('div');feedback.className='cx-note mp-inline-feedback';feedback.setAttribute('role','status');button.insertAdjacentElement('afterend',feedback);}
+  feedback.textContent=message;feedback.hidden=!message;feedback.style.color=error?'#991b1b':'';feedback.style.background=error?'#fff1f2':'';
+}
 async function startMercadoPagoPayment(order,button){
-  if(!order?.id||!order?.publicToken)return toast('Recupere seu pedido antes de pagar.');
-  if(!mercadoPagoOnline)return toast('Pagamento online indisponível no momento.');
-  if(button){button.disabled=true;button.textContent='Gerando pagamento seguro...'}
+  if(!order?.id||!order?.publicToken)return showPaymentFeedback(button,'Não foi possível recuperar a autorização deste pedido. Atualize o histórico ou recupere seus pedidos antes de pagar.',true);
+  if(!mercadoPagoOnline)return showPaymentFeedback(button,'Pagamento online indisponível no momento. Consulte a loja.',true);
+  if(button){button.disabled=true;button.textContent=paymentGroup(order.formaPagamento)==='PIX'?'Gerando Pix...':'Gerando pagamento seguro...';showPaymentFeedback(button,'Solicitando a cobrança ao Mercado Pago. Não feche esta tela nem repita o pagamento.');}
   try{
     const out=await api('/api/v1/public/store/'+encodeURIComponent(STORE)+'/orders/'+
       encodeURIComponent(order.id)+'/mercadopago/checkout',{
       method:'POST',body:JSON.stringify({publicToken:order.publicToken})
     });
-    if(out.pix?.copiaECola){showPixCopyAndPaste(order,out.pix);if(button){button.disabled=false;button.textContent='Ver código Pix'}return;}
+    if(out.pix?.copiaECola){showPixCopyAndPaste(order,out.pix);showPaymentFeedback(button,'Código Pix gerado. O pagamento ainda depende da confirmação bancária.');if(button){button.disabled=false;button.textContent='Ver código Pix'}return;}
     if(out.pending)throw Error('O banco está gerando seu Pix. Clique novamente em alguns segundos.');
     if(paymentGroup(order.formaPagamento)==='PIX')throw Error('Código Pix indisponível. Não será aberto outro checkout; consulte o pedido e tente novamente.');
     const url=new URL(S(out.url));
     if(url.protocol!=='https:'||!/(^|\.)mercadopago\.com(\.br)?$/.test(url.hostname))
       throw Error('Link de pagamento inválido. Não prossiga.');
     window.location.assign(url.href);
-  }catch(error){toast(S(error?.message||'Falha ao gerar pagamento.'));
+  }catch(error){showPaymentFeedback(button,S(error?.message||'Falha ao gerar pagamento.'),true);
     if(button){button.disabled=false;button.textContent=paymentGroup(order.formaPagamento)==='PIX'?'Gerar Pix Copia e Cola':'Pagar com cartão'}
   }
 }
@@ -2479,7 +2485,7 @@ function ordersCardsHtml(orders){
   `;
 }
 
-function wireOrdersView(){
+function wireOrdersView(renderedOrders){
   const root=E('simpleBody');
   if(!root)return;
   E('recoverOrdersBtn')?.addEventListener('click',recoverOrdersForm);
@@ -2490,8 +2496,11 @@ function wireOrdersView(){
   });
   root.querySelectorAll('[data-edit-payment]').forEach(b=>b.onclick=()=>editOrderPayment(b.dataset.editPayment));
   root.querySelectorAll('[data-mp-pay]').forEach(b=>b.onclick=()=>{
-    const order=readJson(ORDERS_KEY,[]).find(o=>S(o.id)===S(b.dataset.mpPay));
-    if(order)startMercadoPagoPayment(order,b);
+    const local=ownOrders(readJson(ORDERS_KEY,[])).find(o=>S(o.id)===S(b.dataset.mpPay));
+    const rendered=A(renderedOrders).find(o=>S(o.id)===S(b.dataset.mpPay));
+    const order=local||rendered;
+    if(!order)return showPaymentFeedback(b,'Pedido não encontrado neste aparelho. Atualize o status ou recupere seus pedidos.',true);
+    startMercadoPagoPayment(order,b);
   });
   bindCustomerExperienceActions(root);
 }
@@ -2503,7 +2512,7 @@ async function showOrders(){
     <div class="cx-note" id="ordersSyncState">🔄 Atualizando pedidos…</div>
     <div id="ordersCardsArea">${cached.length?ordersCardsHtml(cached):'<div class="empty">Carregando seu histórico…</div>'}</div>
   `);
-  if(cached.length)wireOrdersView();
+  if(cached.length)wireOrdersView(cached);
   // O convite só abre depois da confirmação atualizada do servidor.
 
   try{
@@ -2512,7 +2521,7 @@ async function showOrders(){
     const area=E('ordersCardsArea');
     if(area)area.innerHTML=ordersCardsHtml(orders);
     E('ordersSyncState')?.remove();
-    wireOrdersView();
+    wireOrdersView(orders);
     window.CaseirinhoReviewsV2?.onOrdersViewed?.(orders);
   }catch(_){
     const area=E('ordersCardsArea');
