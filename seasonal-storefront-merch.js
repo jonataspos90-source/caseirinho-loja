@@ -68,7 +68,7 @@ function seasonalGradeMarkup(grade,variants,open){
  '<div class="seasonal-variant-options">'+variants.map(p=>
  '<button type="button" class="'+(current.id===p.id?'active':'')+(deal?.id===p.id?' seasonal-size-best':'')+'" data-season-variant="'+esc(p.id)+'" data-grade="'+esc(grade.id)+'" aria-pressed="'+(current.id===p.id)+'">'+
  esc(p.variantLabel||p.name)+'<small>'+money(p.price)+'</small>'+
- (deal?.id===p.id?'<span class="seasonal-size-value"><strong>Melhor custo-benefício</strong><span>Economize '+money(deal.savings)+'</span><span>'+money(deal.unitPrice)+'/kg</span></span>':'')+
+ (deal?.id===p.id?'<span class="seasonal-size-value"><strong>Melhor custo-benefício</strong><span>Economize '+money(deal.savings)+'</span><span>'+money(Math.round(deal.unitPrice*100)/100)+'/kg</span></span>':'')+
  '</button>').join('')+'</div>'+
  '<p class="seasonal-variant-description">'+esc(current.description||'Preparado sob encomenda')+'</p>'+
  '<span class="seasonal-price">'+money(current.price)+'</span><br>'+
