@@ -92,7 +92,7 @@ function proofBanner({codes=[],seasonal=false,pix=false,compact=false,online=fal
  return el;
 }
 function isPix(value){return /PIX/i.test(S(value))}
-function isOnlinePix(value){return /MERCADO.?PAGO|PIX ONLINE/i.test(norm(value))}
+function isOnlinePix(value){return /MERCADO.?PAGO|PIX ONLINE|PIX COPIA E COLA.*CONFIRMACAO AUTOMATICA/i.test(norm(value))}
 function checkoutPix(){
  const payment=$('payment');if(!payment)return;
  const selected=S(payment.value);
@@ -103,8 +103,8 @@ function checkoutPix(){
   notice=document.createElement('div');notice.id='caseirinhoPixCnpj91083';notice.className='caseirinho-pix-checkout';
   label.insertAdjacentElement('afterend',notice);
  }
- notice.hidden=!show;
- if(show){
+ notice.hidden=!show||!isManual;
+ if(show&&isManual){
   notice.replaceChildren();
   const heading=document.createElement('b');heading.textContent='💠 PIX CASEIRINHO · '+(selected==='PIX_SINAL_50_MANUAL'?'SINAL DE 50%':'IDENTIFICAÇÃO DO RECEBEDOR');
   const body=document.createElement('p');
@@ -124,6 +124,7 @@ function successResult(){
  const codes=codeFromText(text);
  const seasonal=!!result.querySelector('.cx-note b')&&!!result.querySelector('[data-copy-season-pix]')||/sinal de 50%|sinal\s*\(50%\)/i.test(text);
  const selected=S($('payment')?.value);
+ if(isOnlinePix(selected)||result.querySelector('#mpPayNow')?.textContent.includes('Pix Copia e Cola'))return;
  const pix=isPix(selected)||seasonal;
  result.appendChild(proofBanner({codes,seasonal,pix,online:isOnlinePix(selected)}));
  const banner=result.querySelector('.caseirinho-proof-notice');
@@ -140,7 +141,7 @@ function orderCards(){
   if(/CANCELADO|REJEITADO|ENTREGUE|RETIRADO|CONCLUIDO|FINALIZADO/.test(status))continue;
   const line=[...card.querySelectorAll('.cx-note')].find(el=>/forma de pagamento:/i.test(S(el.textContent)));
   const pix=isPix(line?.textContent);
-  if(!pix)continue;
+  if(!pix||isOnlinePix(line?.textContent))continue;
   const code=S(card.querySelector('.order-top b')?.textContent).trim();
   const seasonal=!!card.querySelector('.seasonal-finance-summary');
   const confirmed=!!card.querySelector('.cx-note.ok')&&/Pix conferido e confirmado manualmente/i.test(S(card.textContent));
