@@ -1,4 +1,4 @@
-const CACHE='caseirinho-loja-v9.10.112-seasonal-pix-amount-20261129';
+const CACHE='caseirinho-loja-v9.10.113-pix-dinamico-20261129';
 const PROMOTIONJS='./ecommerce-promotions-v910.js';
 const PROMOTIONJS_TAG='<script src="./ecommerce-promotions-v910.js?v=910181" defer></'+'script>';
 const HOTFIX931='./store-hotfix-v9-3-1.js';
@@ -61,11 +61,11 @@ const HOURSJS_TAG='<script src="./store-hours-banner-v9-10-87.js?v=20261116-2" d
 const HOURSCSS_TAG='<link rel="stylesheet" href="./store-hours-banner-v9-10-87.css?v=20261116-2">';
 const RECEIPTJS='./payment-receipt-modal-v9-10-84.js';
 const RECEIPTCSS='./payment-receipt-modal-v9-10-84.css';
-const RECEIPTJS_TAG='<script src="./payment-receipt-modal-v9-10-84.js?v=20261129-pix-amount-2" defer></'+'script>';
+const RECEIPTJS_TAG='<script src="./payment-receipt-modal-v9-10-84.js?v=20261129-pix-dinamico-1" defer></'+'script>';
 const RECEIPTCSS_TAG='<link rel="stylesheet" href="./payment-receipt-modal-v9-10-84.css?v=20261114-mixed-choice-2">';
 const PROOFJS='./payment-proof-whatsapp-v9-10-83.js';
 const PROOFCSS='./payment-proof-whatsapp-v9-10-83.css';
-const PROOFJS_TAG='<script src="./payment-proof-whatsapp-v9-10-83.js?v=20261113-proof-1" defer></'+'script>';
+const PROOFJS_TAG='<script src="./payment-proof-whatsapp-v9-10-83.js?v=dinamico-20261113-proof-1" defer></'+'script>';
 const PROOFCSS_TAG='<link rel="stylesheet" href="./payment-proof-whatsapp-v9-10-83.css?v=20261113-proof-1">';
 const SHELL=['./customer-identification.js','./customer-identification.css','./order-amounts.js','./','./index.html','./styles.css',MOBILECSS947,CARDSCSS948,VARIANTCSS957,DESKTOPCSS956,COUPONJS958,JOHNJS959,CASHBACKJS960,ENGAGEMENTJS961,REVIEWSJS,REVIEWSCSS,PROMOTIONJS,'./app.js','./commerce-engine-v9-3-0.js',HOTFIX931,HOTFIX932,HOTFIX933,HOTFIX934,HOTFIX935,PARMESAO936,PIX937,REV938,PIX939,RECEIPT941,DEDUPE942,MOBILEJS947,CARDSJS950,GROUPJS951,SYNCJS952,VARIANTJS957,DELIVERYJS954,DELIVERYMODE955,'./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/icon-maskable-512.png','./icons/apple-touch-icon.png','./assets/salgados-sortidos-fritos-v984.webp', './seasonal-best-deal-store.js', './seasonal-storefront-merch.js','./seasonal-pack-engine.js','./seasonal-merch.css','./caseirinho-shop-hub.js','./caseirinho-shop-hub.css','./caseirinho-pix-receipt-20261121.css','./caseirinho-customer-favorites.js','./caseirinho-customer-favorites.css',PROOFJS,PROOFCSS,RECEIPTJS,RECEIPTCSS,HOURSJS,HOURSCSS];
 function injectOne(html,needle,tag){if(html.includes(needle))return html;const low=html.toLowerCase(),p=low.lastIndexOf('</body>');return p>=0?html.slice(0,p)+tag+html.slice(p):html+tag}
