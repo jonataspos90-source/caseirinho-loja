@@ -1829,6 +1829,18 @@ function bindCustomerExperienceActions(root=document){
 }
 function seenNotices(){return readJson(CUSTOMER_NOTICE_KEY,{})}
 function markNotice(key){const x=seenNotices();x[key]=new Date().toISOString();writeJson(CUSTOMER_NOTICE_KEY,x)}
+// A mensagem histórica de aceite não é motivo de cancelamento/rejeição.
+function customerOrderMessage(order){
+  const status=norm(order?.status),message=S(order?.mensagemCliente).trim();
+  if(['REJEITADO','CANCELADO','FRETE_RECUSADO_CLIENTE'].includes(status)&&
+     /pedido (?:foi )?(?:confirmado|aceito|aprovado)|estamos preparando|disponibilidade confirmada/i.test(message))return '';
+  return message;
+}
+function historicalTerminalNotice(before,after){
+  const changed=Date.parse(S(after.rejeitadoEm||after.canceladoEm||after.updatedAt||after.atualizadoEm||''));
+  // A recuperação de pedidos antigos não deve disparar notificações como se fossem novas.
+  return Number.isFinite(changed)?Date.now()-changed>7*24*60*60*1000:!before?.status;
+}
 async function notifyOrderChange(before,after){
   if(!after?.id)return;
   // Pedidos de homologação são históricos administrativos: não interrompem a compra.
@@ -1836,6 +1848,32 @@ async function notifyOrderChange(before,after){
   const testPhone=S(after?.cliente?.telefone||before?.cliente?.telefone).replace(/\D/g,'').slice(-11);
   if(after.pedidoTeste===true||before?.pedidoTeste===true||testPhone==='11989310929'||/pedido de teste.*sem venda comercial/i.test(S(after?.mensagemCliente)))return;
   const seen=seenNotices(),st=norm(after.status),old=norm(before?.status);
+  if(['REJEITADO','CANCELADO','FRETE_RECUSADO_CLIENTE'].includes(st)){
+    if(historicalTerminalNotice(before,after))return;
+    const cancelKey=`${after.id}:cancelled:${after.canceladoEm||after.updatedAt}`;
+    if(st==='CANCELADO'&&old!=='CANCELADO'&&!seen[cancelKey]){
+      markNotice(cancelKey);
+      const action=await customerDialog({
+        title:'Pedido cancelado',icon:'🛑',
+        html:`<div class="cx-highlight warn"><b>Pedido cancelado.</b></div><p>${esc(customerOrderMessage(after)||'O pedido foi cancelado. Caso precise de ajuda, entre em contato com a loja.')}</p>`,
+        actions:[
+          {label:'Fechar',value:'CLOSE'},
+          {label:'Fazer novo pedido',value:'NEW_ORDER',primary:true}
+        ]
+      });
+      if(action==='NEW_ORDER'){
+        closeOverlay(E('simpleOverlay'));
+        E('catalogSection')?.scrollIntoView({behavior:'smooth'});
+      }
+      return;
+    }
+    const rejectKey=`${after.id}:rejected:${after.rejeitadoEm||after.updatedAt}`;
+    if(st==='REJEITADO'&&old!=='REJEITADO'&&!seen[rejectKey]){
+      markNotice(rejectKey);
+      await customerDialog({title:'Pedido não aceito',icon:'❌',html:`<p>O pedido ${esc(after.codigo||after.id)} não foi aceito pela loja.</p><div class="cx-note">${esc(customerOrderMessage(after)||'Entre em contato conosco caso precise de ajuda.')}</div>`});
+    }
+    return;
+  }
   const quoteKey=`${after.id}:quote:${after.freteCotacaoVersao||after.freteCotadoEm||after.updatedAt||after.valorFrete}`;
   if(
     st==='AGUARDANDO_CLIENTE_FRETE'&&
@@ -1890,28 +1928,7 @@ async function notifyOrderChange(before,after){
     markNotice(timeKey);
     await customerDialog({title:'Horário de entrega confirmado',icon:'🕐',html:`<p>Sua entrega foi programada para <b>${esc(h)}</b>.</p>`});return;
   }
-  const cancelKey=`${after.id}:cancelled:${after.canceladoEm||after.updatedAt}`;
-  if(st==='CANCELADO'&&old!=='CANCELADO'&&!seen[cancelKey]){
-    markNotice(cancelKey);
-    const action=await customerDialog({
-      title:'Pedido cancelado',icon:'🛑',
-      html:`<div class="cx-highlight warn"><b>Pedido cancelado.</b></div><p>${esc(after.mensagemCliente||'O pedido foi cancelado. Caso queira prosseguir, faça um novo pedido.')}</p>`,
-      actions:[
-        {label:'Fechar',value:'CLOSE'},
-        {label:'Fazer novo pedido',value:'NEW_ORDER',primary:true}
-      ]
-    });
-    if(action==='NEW_ORDER'){
-      closeOverlay(E('simpleOverlay'));
-      E('catalogSection')?.scrollIntoView({behavior:'smooth'});
-    }
-    return;
-  }
-  const rejectKey=`${after.id}:rejected:${after.rejeitadoEm||after.updatedAt}`;
-  if(st==='REJEITADO'&&old!=='REJEITADO'&&!seen[rejectKey]){
-    markNotice(rejectKey);
-    await customerDialog({title:'Atualização do pedido',icon:'❌',html:`<p>O pedido foi rejeitado pela loja.</p>${after.mensagemCliente?`<div class="cx-note">${esc(after.mensagemCliente)}</div>`:''}`});
-  }
+
 }
 async function pollCustomerOrders(){
   if(document.hidden||pollBusy||Date.now()-lastOrderPollAt<20000)return;
@@ -2460,7 +2477,7 @@ function reviewDetailsHtml(order){
 }
 function ordersCardsHtml(orders){
   const cards=orders.slice().reverse().map(o=>{
-    const st=norm(o.status||'NOVO'),msg=o.mensagemCliente||'',delivery=norm(o.modalidade)==='ENTREGA';
+    const st=norm(o.status||'NOVO'),msg=customerOrderMessage(o),delivery=norm(o.modalidade)==='ENTREGA';
     const awaiting=
       (
         st==='AGUARDANDO_CLIENTE_FRETE' ||
@@ -2476,7 +2493,7 @@ function ordersCardsHtml(orders){
       ${o.freteStatus==='COTACAO_PENDENTE'?'<div class="cx-note">🛵 A loja calculará a entrega e enviará o valor aqui para sua aprovação.</div>':''}
       ${awaiting?`<div class="freight-decision"><b>🛵 Novo valor de entrega aguardando sua resposta</b><div>Frete: <strong>${money(o.valorFrete)}</strong> · Total atualizado: <strong>${money(o.total)}</strong></div><div class="order-actions"><button class="soft" data-shipping-no="${esc(o.id)}" type="button">Não, cancelar pedido</button><button class="primary" data-shipping-yes="${esc(o.id)}" type="button">Sim, aprovar frete</button></div></div>`:''}
       ${st==='AGUARDANDO_ACEITE_ERP'?'<div class="cx-note ok">✅ Você aceitou o novo frete. Agora o pedido aguarda o aceite final da loja.</div>':''}
-      ${st==='FRETE_RECUSADO_CLIENTE'||st==='CANCELADO'?`<div class="result err">🛑 <b>Pedido cancelado</b><br>${esc(msg||'Você não aceitou o valor da entrega. Caso queira prosseguir, faça um novo pedido.')}</div>`:''}
+      ${st==='FRETE_RECUSADO_CLIENTE'||st==='CANCELADO'?`<div class="result err">🛑 <b>Pedido cancelado</b><br>${esc(msg||(st==='FRETE_RECUSADO_CLIENTE'?'Você não aceitou o valor da entrega.':'O pedido foi cancelado. Entre em contato conosco se precisar de ajuda.'))}</div>`:''}
       ${st==='ACEITO'?`<div class="result"><b>🎉 Seu pedido foi aceito!</b>${delivery?`<br>Horário de entrega: <b>${esc(orderTimeText(o))}</b>`:''}</div>${mpSelected(o.formaPagamento)?'':pixCard(o.pix,o)}`:''}
       ${st==='REJEITADO'?`<div class="result err">❌ <b>Pedido rejeitado</b><br>${esc(msg||'Seu pedido não pôde ser aceito. Entre em contato conosco se precisar de ajuda.')}</div>`:''}
       ${o.encomendaConfirmacao?.status==='PENDENTE'?'<div class="cx-note">🕘 Aguardando confirmação de disponibilidade e prazo da loja.</div>':''}
