@@ -2089,7 +2089,7 @@ async function submitMixedOrder(ev){
     // Recibo completo mesmo quando alguma versão antiga não carregou o componente visual.
     const deposit=N(sr.encomendaSazonal?.depositDue),balance=N(sr.encomendaSazonal?.balanceDue),regularTotal=N(rr.total);
     const fallback='<div class="result" style="font-size:14px;line-height:1.6">'+
-      '<b>✅ Seus dois pedidos foram registrados!</b><hr>'+
+      '<b>✅ Seus dois pedidos foram registrados!</b>'+luckyOrderHtml(sr)+'<hr>'+
       '<b>🎄 Encomenda nº '+esc(sr.codigo)+'</b><br>💚 PIX do sinal de 50%: <strong>'+money(deposit)+'</strong><br>'+
       '📦 Restante na entrega/retirada: <b>'+money(balance)+'</b><hr>'+
       '<b>🛒 Pedido comum nº '+esc(rr.codigo)+'</b><br>Forma: '+esc(paymentPublicLabel(regularPayment))+
@@ -2311,6 +2311,7 @@ async function submitOrder(ev){
     E('checkoutResult').innerHTML=
       `<div class="result">
         <b>Pedido nº ${esc(result.codigo)} recebido! 🎉</b><br>
+        ${luckyOrderHtml(saved)}
         ${window.JohnOrderAmounts.celebration(saved)?`<strong style="color:#166534">${esc(window.JohnOrderAmounts.celebration(saved))}</strong><br>`:''}
         ${afterHours?.closed?'<div class="cx-note">🕘 Pedido feito fora do expediente. Atendimento a partir de <b>'+esc(afterHours.nextOpening)+'</b>. Entrega/retirada sujeita à confirmação da loja.</div>':''}
 
@@ -2475,6 +2476,10 @@ function reviewDetailsHtml(order){
   const states={PENDENTE:'Aguardando análise',PRONTA_ENTREGA:'Pronta entrega confirmada',PRODUZIR:'Produção sob encomenda',INDISPONIVEL:'Indisponível'};
   return '<div class="cx-note"><b>Análise do pedido: '+esc(({PENDENTE:'aguardando análise',APROVADO:'aprovada',REJEITADO:'não aprovado'})[review?.status]||'atualizada')+'</b>'+items.map(i=>'<p style="margin:8px 0">'+esc(i.nome||i.produtoId)+': <b>'+esc(states[i.decisao]||'Aguardando análise')+'</b>'+(i.previsao?' · Previsão: '+esc(S(i.previsao).split('-').reverse().join('/')):'')+(i.observacao?'<br>'+esc(i.observacao):'')+'</p>').join('')+(cash?'<p><b>Cashback:</b> '+esc(({PENDENTE:'aguardando aprovação da loja',APROVADO:'aprovado; disponível após a conclusão da compra',REJEITADO:'não aprovado para este pedido'})[cash.status]||'em análise')+'</p>':'')+'</div>';
 }
+function luckyOrderHtml(order){
+ const n=order?.encomendaSazonal?.numeroSorte;
+ return Number.isInteger(n)&&n>=1&&n<=100?'<div style="background:#eaf8eb;color:#075b46;border:1px solid #b1dfbd;border-radius:12px;padding:12px;margin:9px 0;font-weight:800">🍀 Número da sorte: <strong style="font-size:24px;color:#087b5b">'+String(n).padStart(2,'0')+'</strong></div>':'';
+}
 function ordersCardsHtml(orders){
   const cards=orders.slice().reverse().map(o=>{
     const st=norm(o.status||'NOVO'),msg=customerOrderMessage(o),delivery=norm(o.modalidade)==='ENTREGA';
@@ -2488,6 +2493,7 @@ function ordersCardsHtml(orders){
 
     return `<div class="order-card"><div class="order-top"><div><b>${esc(o.codigo||o.id)}</b><br><small>${new Date(o.criadoEm||o.createdAt||o.savedAt||Date.now()).toLocaleString('pt-BR')}</small></div><span class="status-badge ${esc(st)}">${esc(customerStatusLabel(st))}</span></div>
       <div class="order-customer-grid">${window.JohnOrderAmounts.lines(o).map(([label,value])=>`<div><small>${esc(label)}</small><b>${esc(value)}</b></div>`).join('')}${delivery?`<div><small>Entrega</small><b>${esc(orderTimeText(o))}</b></div>`:''}</div>
+      ${luckyOrderHtml(o)}
       ${o.encomendaSazonal?'<div class="seasonal-finance-summary"><b>🎄 Encomenda '+esc(o.encomendaSazonal.campaignTitle||'sazonal')+'</b><br>💚 Sinal (50%): '+money(o.encomendaSazonal.depositDue)+' · '+(o.encomendaSazonal.depositStatus==='PAID'?'✅ Confirmado':'⏳ Aguardando pagamento')+'<br>📦 Na entrega/retirada: '+money(o.encomendaSazonal.balanceDue)+' · '+(o.encomendaSazonal.balanceStatus==='PAID'?'✅ Quitado':'Pendente')+'</div>':''}
       ${window.JohnOrderAmounts.celebration(o)?`<div class="cx-note ok" style="color:#166534;font-weight:800">${esc(window.JohnOrderAmounts.celebration(o))}</div>`:''}
       ${o.freteStatus==='COTACAO_PENDENTE'?'<div class="cx-note">🛵 A loja calculará a entrega e enviará o valor aqui para sua aprovação.</div>':''}
