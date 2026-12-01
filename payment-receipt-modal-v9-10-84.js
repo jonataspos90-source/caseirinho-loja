@@ -152,6 +152,7 @@ function showMixed({season,regular,regularPaymentLabel='',onOrders}={}){
  seasonal.appendChild(pairLine('Valor total da encomenda',brl(season.total),'Valor confirmado pelo servidor'));
  seasonal.appendChild(pairLine('💚 SINAL VIA PIX',brl(deposit),'Este é o valor do PIX para iniciar a produção após confirmação','due'));
  seasonal.appendChild(pairLine('📦 Restante na entrega/retirada',brl(balance),'Saldo previsto se pagar somente o mínimo','later'));
+ const luck=luckyCard(season);if(luck)body.appendChild(luck);
  body.appendChild(seasonal);
  const normal=section('🛒 2. Pedido comum',rc);
  normal.appendChild(pairLine('Valor do pedido comum',brl(regular.total),'Forma de pagamento: '+publicMethod,'due-regular'));
@@ -172,6 +173,13 @@ function showMixed({season,regular,regularPaymentLabel='',onOrders}={}){
  navigationButtons(actions,onOrders);
  return true;
 }
+function luckyCard(order){
+ const n=order?.encomendaSazonal?.numeroSorte;if(!Number.isInteger(n)||n<1||n>100)return null;
+ const div=document.createElement('div');div.style.cssText='background:linear-gradient(135deg,#075b46,#0a9872);color:white;border:2px solid #e6b94e;border-radius:17px;text-align:center;padding:15px;margin:8px 0 14px';
+ const caption=document.createElement('div');caption.textContent='🍀 Seu número da sorte é';caption.style.cssText='font-size:15px;font-weight:750';
+ const value=document.createElement('strong');value.textContent=String(n).padStart(2,'0');value.style.cssText='display:block;color:#ffdf80;font-size:47px;line-height:1.3';
+ const note=document.createElement('small');note.textContent='Guarde seu número! Ele também está em Meus pedidos.';div.append(caption,value,note);return div;
+}
 function showSingle({order,receiptNode,onOrders,publicPaymentLabel=''}={}){
  if(!order)return false;
  const code=safeCode(order),seasonal=!!order.encomendaSazonal,payment=order.formaPagamento;
@@ -187,6 +195,7 @@ function showSingle({order,receiptNode,onOrders,publicPaymentLabel=''}={}){
  }else if(isPix(payment)){
   const p=document.createElement('p');p.className='caseirinho-receipt-note';p.textContent=onlinePix?'Gere o código Pix Copia e Cola abaixo.':'No PIX de pedido comum, aguarde a liberação do QR Code em Meus pedidos antes de pagar.';intro.appendChild(p);
  }
+ const luck=luckyCard(order);if(luck)body.appendChild(luck);
  body.appendChild(intro);
  if(receiptNode){
   const oldPay=receiptNode.querySelector('#mpPayNow');
