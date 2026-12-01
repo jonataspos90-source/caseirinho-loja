@@ -1,4 +1,4 @@
-const CACHE='caseirinho-loja-v9.10.120-order-notice-20261130';
+const CACHE='caseirinho-loja-v9.10.121-lucky-20261201';
 const PROMOTIONJS='./ecommerce-promotions-v910.js';
 const PROMOTIONJS_TAG='<script src="./ecommerce-promotions-v910.js?v=910181" defer></'+'script>';
 const HOTFIX931='./store-hotfix-v9-3-1.js';
@@ -61,7 +61,7 @@ const HOURSJS_TAG='<script src="./store-hours-banner-v9-10-87.js?v=20261116-2" d
 const HOURSCSS_TAG='<link rel="stylesheet" href="./store-hours-banner-v9-10-87.css?v=20261116-2">';
 const RECEIPTJS='./payment-receipt-modal-v9-10-84.js';
 const RECEIPTCSS='./payment-receipt-modal-v9-10-84.css';
-const RECEIPTJS_TAG='<script src="./payment-receipt-modal-v9-10-84.js?v=20261129-pix-valor-flexivel-1" defer></'+'script>';
+const RECEIPTJS_TAG='<script src="./payment-receipt-modal-v9-10-84.js?v=20261201-lucky121" defer></'+'script>';
 const RECEIPTCSS_TAG='<link rel="stylesheet" href="./payment-receipt-modal-v9-10-84.css?v=20261114-mixed-choice-2">';
 const PROOFJS='./payment-proof-whatsapp-v9-10-83.js';
 const PROOFCSS='./payment-proof-whatsapp-v9-10-83.css';
