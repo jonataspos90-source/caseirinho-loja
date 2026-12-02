@@ -968,9 +968,10 @@ function renderSeasonalCheckout(){
  const seasonalPrice=roundMoney(seasonalPricing(parts.seasonal)?.subtotal??parts.seasonal.reduce((sum,x)=>sum+N(x.precoUnitario)*N(x.quantidade),0));
  const regularPrice=roundMoney(seasonalPricing(parts.regular)?.subtotal??parts.regular.reduce((sum,x)=>sum+N(x.precoUnitario)*N(x.quantidade),0));
  const jointPrice=roundMoney(seasonalPricing(cart)?.subtotal??seasonalPrice+regularPrice);
- const fees=E('mode').value==='ENTREGA'?N(E('shipping')?.textContent?.replace(/[^0-9,]/g,'').replace(',','.')):0;
+ const fees=E('mode').value==='ENTREGA'?12.99:0;
+ const regularFreight=freightInfo(true);
  const seasonTotal=roundMoney((joined?jointPrice:seasonalPrice)+fees);
- const separateNormalTotal=roundMoney(regularPrice+fees);
+ const separateNormalTotal=roundMoney(regularPrice+(regularFreight.pending?0:regularFreight.value));
  const split=seasonalSplit(seasonTotal);
  E('seasonalFinanceSummary').innerHTML=(joined?
   '🎄 <b>Encomenda única com todos os itens</b><br>Valor previsto: <b>'+money(seasonTotal)+'</b><br>'+
@@ -981,6 +982,8 @@ function renderSeasonalCheckout(){
   '💚 Sinal (50%): <b>'+money(split.deposit)+'</b><br>'+
   '📦 Na entrega/retirada: <b>'+money(split.balance)+'</b><br>'+
   '<small>Os descontos dos packs completos já estão incluídos. Valores e frete serão conferidos no servidor.</small>');
+ const eligibleSubtotal=joined?jointPrice:seasonalPrice;
+ E('seasonalFinanceSummary').innerHTML+='<br><small>🍀 '+(eligibleSubtotal>=80?'Encomenda elegível ao número da sorte.':'Faltam '+money(roundMoney(80-eligibleSubtotal))+' em produtos para ganhar um número da sorte.')+'</small>'+(fees?'<br><small>🛵 Frete fixo da encomenda: R$ 12,99.</small>':'');
  let mixedOptions=E('seasonalMixedOptions');
  if(!mixedOptions){
   mixedOptions=document.createElement('div');
@@ -1611,8 +1614,10 @@ function address(){
     uf:S(E('uf').value).trim()
   };
 }
-function freightInfo(){
+function freightInfo(regularOnly=false){
   if(E('mode')?.value!=='ENTREGA')return{pending:false,value:0};
+  if(!regularOnly&&STORE==='caseirinho'&&selectedSeasonalCampaign()&&seasonalCartParts().seasonal.length)return{pending:false,value:12.99,rule:{nome:'Frete fixo de encomendas'}};
+  if(regularOnly){const q=window.CaseirinhoDeliveryMoto954?.quote;if(q?.ok&&q.canDeliver!==false)return{pending:false,value:N(q.amount)};}
   const a=address(),rules=A(catalog.loja?.regrasFreteEcommerce);
   const normT=v=>norm(v);
   const matches=r=>{
@@ -2012,7 +2017,8 @@ async function submitMixedOrder(ev){
  if(mode==='ENTREGA'&&f.pending)return toast('O valor da entrega precisa ser confirmado antes de registrar uma encomenda com sinal.');
  const sum=xs=>xs.reduce((acc,x)=>acc+N(x.quantidade)*N(x.precoUnitario),0);
  const estimatedSeason=seasonalPricing(parts.seasonal).subtotal+(mode==='ENTREGA'?N(f.value):0);
- const estimatedRegular=sum(parts.regular)+(mode==='ENTREGA'?N(f.value):0);
+ const regularFreight=freightInfo(true);
+ const estimatedRegular=sum(parts.regular)+(mode==='ENTREGA'&&!regularFreight.pending?N(regularFreight.value):0);
  const split=seasonalSplit(estimatedSeason);
  const comboTotal=roundMoney(estimatedSeason+estimatedRegular);
  const cardPayment=/CARTAO|CREDITO|DEBITO/.test(norm(regularPayment));
@@ -2728,6 +2734,8 @@ function start(){
 window.CaseirinhoSeasonalBridge={
  S,N,A,esc,money,roundMoney,cartCatalogProducts,promoApi,selectedSeasonalCampaign,seasonalCampaign,
  E,quickAdd,modeChanged,renderSeasonalCheckout,toast,
+ hasSeasonalOrder:()=>STORE==='caseirinho'&&!!selectedSeasonalCampaign()&&seasonalCartParts().seasonal.length>0,
+ hasSeparateRegular:()=>mixedOrderMode==='SEPARADOS'&&seasonalCartParts().regular.length>0,
  getCart:()=>cart,getSelectedCampaignId:()=>seasonalSelected,getActiveCampaignId:()=>seasonalCampaignId,
  setActiveCampaignId:id=>{seasonalCampaignId=id;writeJson(SEASON_KEY,{campaignId:id});},
  renderCampaigns:()=>renderSeasonalCampaigns(),
