@@ -54,9 +54,19 @@ const server=http.createServer((req,res)=>{
  fs.stat(file,(err,stat)=>{
   if(err||!stat.isFile())return respond(res,404,'Não encontrado.');
   res.setHeader('Content-Type',MIME[extension]);
+  const alwaysFresh=extension==='.html'||base==='service-worker.js'||extension==='.webmanifest';
+  res.setHeader('Cache-Control',alwaysFresh?'no-cache, no-store, must-revalidate':'public, max-age=300');
+  if(!alwaysFresh){
+   const tag='W/"'+stat.size.toString(16)+'-'+Math.trunc(stat.mtimeMs).toString(16)+'"';
+   res.setHeader('ETag',tag);
+   res.setHeader('Last-Modified',stat.mtime.toUTCString());
+   const candidates=String(req.headers['if-none-match']||'').split(',').map(t=>t.trim());
+   const weak=t=>t.startsWith('W/')?t.slice(2):t;
+   if(candidates.some(t=>t==='*'||weak(t)===weak(tag))){
+    res.statusCode=304;return res.end();
+   }
+  }
   res.setHeader('Content-Length',stat.size);
-  res.setHeader('Cache-Control',extension==='.html'||base==='service-worker.js'||extension==='.webmanifest'?
-    'no-cache, no-store, must-revalidate':'public, max-age=300');
   res.statusCode=200;
   if(req.method==='HEAD')return res.end();
   pipeline(fs.createReadStream(file),res,()=>{});
