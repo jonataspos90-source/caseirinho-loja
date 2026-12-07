@@ -968,7 +968,7 @@ function renderSeasonalCheckout(){
  const seasonalPrice=roundMoney(seasonalPricing(parts.seasonal)?.subtotal??parts.seasonal.reduce((sum,x)=>sum+N(x.precoUnitario)*N(x.quantidade),0));
  const regularPrice=roundMoney(seasonalPricing(parts.regular)?.subtotal??parts.regular.reduce((sum,x)=>sum+N(x.precoUnitario)*N(x.quantidade),0));
  const jointPrice=roundMoney(seasonalPricing(cart)?.subtotal??seasonalPrice+regularPrice);
- const fees=E('mode').value==='ENTREGA'?12.99:0;
+ const fees=E('mode').value==='ENTREGA'?seasonalDeliveryFee():0;
  const regularFreight=freightInfo(true);
  const seasonTotal=roundMoney((joined?jointPrice:seasonalPrice)+fees);
  const separateNormalTotal=roundMoney(regularPrice+(regularFreight.pending?0:regularFreight.value));
@@ -983,7 +983,7 @@ function renderSeasonalCheckout(){
   '📦 Na entrega/retirada: <b>'+money(split.balance)+'</b><br>'+
   '<small>Os descontos dos packs completos já estão incluídos. Valores e frete serão conferidos no servidor.</small>');
  const eligibleSubtotal=joined?jointPrice:seasonalPrice;
- E('seasonalFinanceSummary').innerHTML+='<br><small>🍀 '+(eligibleSubtotal>=80?'Encomenda elegível ao número da sorte.':'Faltam '+money(roundMoney(80-eligibleSubtotal))+' em produtos para ganhar um número da sorte.')+'</small>'+(fees?'<br><small>🛵 Frete fixo da encomenda: R$ 12,99.</small>':'');
+ E('seasonalFinanceSummary').innerHTML+='<br><small>🍀 '+(eligibleSubtotal>=80?'Encomenda elegível ao número da sorte.':'Faltam '+money(roundMoney(80-eligibleSubtotal))+' em produtos para ganhar um número da sorte.')+'</small>'+(fees?'<br><small>🛵 Frete fixo da encomenda: '+money(fees)+'.</small>':'');
  let mixedOptions=E('seasonalMixedOptions');
  if(!mixedOptions){
   mixedOptions=document.createElement('div');
@@ -1614,9 +1614,10 @@ function address(){
     uf:S(E('uf').value).trim()
   };
 }
+function seasonalDeliveryFee(){return STORE==='caseirinho'&&/^(?:55)?11956519535$/.test(S(E('cPhone')?.value).replace(/\D/g,''))?19.99:12.99;}
 function freightInfo(regularOnly=false){
   if(E('mode')?.value!=='ENTREGA')return{pending:false,value:0};
-  if(!regularOnly&&STORE==='caseirinho'&&selectedSeasonalCampaign()&&seasonalCartParts().seasonal.length)return{pending:false,value:12.99,rule:{nome:'Frete fixo de encomendas'}};
+  if(!regularOnly&&STORE==='caseirinho'&&selectedSeasonalCampaign()&&seasonalCartParts().seasonal.length)return{pending:false,value:seasonalDeliveryFee(),rule:{nome:'Frete fixo de encomendas'}};
   if(regularOnly){const q=window.CaseirinhoDeliveryMoto954?.quote;if(q?.ok&&q.canDeliver!==false)return{pending:false,value:N(q.amount)};}
   const a=address(),rules=A(catalog.loja?.regrasFreteEcommerce);
   const normT=v=>norm(v);
@@ -2627,7 +2628,7 @@ function wire(){
   E('cartDrawer').onclick=e=>{if(e.target===E('cartDrawer'))closeOverlay(E('cartDrawer'))};
   E('modalAdd').onclick=()=>selectedProduct&&quickAdd(selectedProduct.id,E('modalQty').value);
   E('mode').onchange=modeChanged;
-  E('cPhone').oninput=()=>E('cPhone').value=formatPhone(E('cPhone').value);
+  E('cPhone').oninput=()=>{E('cPhone').value=formatPhone(E('cPhone').value);renderCart();renderSeasonalCheckout();};
   let cepTimer;
   E('cep').oninput=()=>{
     const d=S(E('cep').value).replace(/\D/g,'').slice(0,8);
