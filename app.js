@@ -1614,7 +1614,32 @@ function address(){
     uf:S(E('uf').value).trim()
   };
 }
-function seasonalDeliveryFee(){return STORE==='caseirinho'&&/^(?:55)?11956519535$/.test(S(E('cPhone')?.value).replace(/\D/g,''))?19.99:12.99;}
+let seasonalFreightQuote={phone:'',value:null,promise:null};
+function getSeasonalDeliveryQuote(retry=false){
+  const phone=normalizePhone(E('cPhone')?.value);
+  if(STORE!=='caseirinho'||!validPhone(phone))return Promise.resolve(12.99);
+  if(seasonalFreightQuote.phone!==phone)seasonalFreightQuote={phone,value:null,promise:null};
+  const quote=seasonalFreightQuote;
+  if(quote.value!==null)return Promise.resolve(quote.value);
+  if(quote.promise&&!retry)return quote.promise;
+  if(quote.promise&&retry&&!quote.failed)return quote.promise;
+  quote.failed=false;
+  quote.promise=api('/api/v1/public/store/'+encodeURIComponent(STORE)+'/seasonal-freight',{
+    method:'POST',body:JSON.stringify({telefone:phone})
+  }).then(data=>{
+    if(![12.99,19.99].includes(Number(data.value)))throw new Error('Frete inválido.');
+    quote.value=Number(data.value);
+    if(seasonalFreightQuote===quote&&normalizePhone(E('cPhone')?.value)===phone){renderCart();renderSeasonalCheckout();}
+    return quote.value;
+  }).catch(error=>{quote.failed=true;return null;});
+  return quote.promise;
+}
+function seasonalDeliveryFee(){
+  const phone=normalizePhone(E('cPhone')?.value);
+  if(STORE!=='caseirinho'||!validPhone(phone))return 12.99;
+  void getSeasonalDeliveryQuote();
+  return seasonalFreightQuote.phone===phone&&seasonalFreightQuote.value!==null?seasonalFreightQuote.value:12.99;
+}
 function freightInfo(regularOnly=false){
   if(E('mode')?.value!=='ENTREGA')return{pending:false,value:0};
   if(!regularOnly&&STORE==='caseirinho'&&selectedSeasonalCampaign()&&seasonalCartParts().seasonal.length)return{pending:false,value:seasonalDeliveryFee(),rule:{nome:'Frete fixo de encomendas'}};
@@ -2170,6 +2195,12 @@ async function submitOrder(ev){
   if(!E('consent').checked){
     E('consent').focus();
     return toast('Aceite a Política de Privacidade / LGPD para continuar.');
+  }
+
+  if(STORE==='caseirinho'&&seasonalCampaignId&&E('mode')?.value==='ENTREGA'){
+    const quotedPhone=normalizePhone(E('cPhone').value);
+    const confirmedFee=await getSeasonalDeliveryQuote(true);
+    if(confirmedFee===null||quotedPhone!==normalizePhone(E('cPhone').value))return toast('Não foi possível confirmar o frete. Confira seu WhatsApp e tente novamente.');
   }
 
   if(seasonalCampaignId&&seasonalCartParts().regular.length&&seasonalCartParts().seasonal.length&&mixedOrderMode==='SEPARADOS'){
