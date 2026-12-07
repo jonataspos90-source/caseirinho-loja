@@ -628,7 +628,7 @@ async function addAll(button){
    else failed.push(p.name);
   }
   B.modeChanged();B.renderSeasonalCheckout();
-  if(added){if(failed.length){review();status.textContent=added+' item(ns) adicionados. Confira os itens não incluídos integralmente: '+failed.join(', ')+'. Você pode fechar e abrir o carrinho.';return}
+  if(added){if(failed.length){busy=false;review();status.textContent=added+' item(ns) adicionados. Confira os itens não incluídos integralmente: '+failed.join(', ')+'. Você pode fechar e abrir o carrinho.';return}
    busy=false;close();$('navCart')?.click();return}
   status.textContent='Nenhum item foi adicionado. Confira os limites e a disponibilidade: '+failed.join(', ');
  }catch(err){status.textContent='Não foi possível concluir. '+(added?added+' item(ns) já foram adicionados; ':'')+'Confira o carrinho antes de tentar novamente.'}
