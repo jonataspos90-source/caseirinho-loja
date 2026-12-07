@@ -174,6 +174,13 @@
 <style id="caseirinho-ceia-style">
 #ceiaLauncher{position:fixed;right:14px;bottom:calc(82px + env(safe-area-inset-bottom,0px));z-index:80;display:flex;align-items:center;gap:8px;border:0;border-radius:28px;background:#7b1438;color:white;padding:12px 16px;box-shadow:0 5px 20px #40132645;font:700 14px system-ui;cursor:pointer}
 #ceiaLauncher[hidden],#ceiaDialog [hidden]{display:none!important}
+.ceia-entry-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:#7b1438!important;color:#fff!important;border:1px solid #7b1438!important;border-radius:14px;padding:12px 16px;font:800 14px system-ui;cursor:pointer;margin:8px 0;min-height:44px}
+.ceia-entry-button:focus-visible{outline:3px solid #d9a131;outline-offset:3px}
+body.customer-identification-required .ceia-entry-button{display:none!important}
+#ceiaHomeEntry{display:flex;flex-direction:column;align-items:center;gap:4px;margin:14px 0 4px}
+#ceiaHomeEntry small{color:#704535;font:600 12px system-ui;text-align:center}
+#ceiaLauncher{z-index:92;bottom:calc(100px + env(safe-area-inset-bottom,0px))}
+@media(max-width:600px){#ceiaLauncher{bottom:calc(96px + env(safe-area-inset-bottom,0px))}}
 body.customer-identification-required #ceiaLauncher{display:none!important}
 #ceiaDialog{box-sizing:border-box;width:min(96vw,560px);max-height:92dvh;border:0;padding:0;border-radius:20px;color:#392522;background:#fff9ef;box-shadow:0 12px 60px #0005;overflow:hidden;font:15px system-ui}
 #ceiaDialog::backdrop{background:#20120eb0}
@@ -197,7 +204,7 @@ body.customer-identification-required #ceiaLauncher{display:none!important}
 #ceiaDialog .ceia-status{color:#7b1438;font-weight:700;line-height:1.4}
 #ceiaDialog .ceia-note{font-size:12px;color:#6d5149;line-height:1.5}
 #ceiaDialog button:focus-visible,#ceiaDialog input:focus-visible,#ceiaDialog select:focus-visible{outline:3px solid #d9a131;outline-offset:2px}
-@media(max-width:600px){#ceiaDialog{width:100vw;max-width:100vw;max-height:94dvh;margin:auto 0 0;border-radius:18px 18px 0 0}#ceiaDialog .ceia-scroll{max-height:calc(94dvh - 80px)}#ceiaLauncher{bottom:calc(78px + env(safe-area-inset-bottom,0px))}}
+@media(max-width:600px){#ceiaDialog{width:100vw;max-width:100vw;max-height:94dvh;margin:auto 0 0;border-radius:18px 18px 0 0}#ceiaDialog .ceia-scroll{max-height:calc(94dvh - 80px)}#ceiaLauncher{bottom:calc(96px + env(safe-area-inset-bottom,0px))}}
 </style>
 </head>
 <body class="customer-identification-required">
@@ -252,7 +259,7 @@ body.customer-identification-required #ceiaLauncher{display:none!important}
   </div>
 </section>
 <section class="seasonal-section wrap" id="seasonalSection" hidden>
- <div class="seasonal-heading"><h2>🎁 Cardápio de Encomendas</h2><p>Escolha a campanha, confira as datas e faça seu pedido especial.</p></div>
+ <div class="seasonal-heading"><h2>🎁 Cardápio de Encomendas</h2><p>Escolha a campanha, confira as datas e faça seu pedido especial.</p><button type="button" class="ceia-entry-button" data-ceia-open aria-haspopup="dialog">👨‍🍳 Montar minha ceia com o Chef Caseirinho</button></div>
  <div id="seasonalCampaignTabs" class="seasonal-campaign-tabs"></div>
  <div id="seasonalCampaignDetails"></div>
  <div id="seasonalCategoryFilter" class="seasonal-category-filter" aria-label="Categorias de encomendas"></div>
@@ -511,17 +518,21 @@ body.customer-identification-required #ceiaLauncher{display:none!important}
    <script src="./caseirinho-shop-hub.js?v=20261122-encomendas-indep-1" defer></script>
    <script src="./caseirinho-customer-favorites.js?v=20261119-1" defer></script>
 
+<button type="button" id="ceiaLauncher" aria-haspopup="dialog" data-ceia-open>👨‍🍳 Montar minha ceia</button>
 <script id="caseirinho-ceia-assistant">
 (()=>{
 'use strict';
+const isCaseirinho=()=>String(window.CASEIRINHO_STORE_SCOPE||'john_store_caseirinho_')==='john_store_caseirinho_';
 const init=()=>{
-if(document.getElementById('ceiaDialog')||!window.CaseirinhoSeasonalBridge)return;
+if(document.getElementById('ceiaDialog'))return true;
+if(!window.CaseirinhoSeasonalBridge)return false;
+if(!isCaseirinho()){document.getElementById('ceiaLauncher').hidden=true;document.querySelectorAll('[data-ceia-open]').forEach(e=>e.hidden=true);return false;}
 const B=window.CaseirinhoSeasonalBridge,$=id=>document.getElementById(id);
 const el=(tag,cls,txt)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(txt!==undefined)node.textContent=txt;return node};
-const launch=el('button','','🎄 Montar minha ceia');launch.id='ceiaLauncher';launch.type='button';launch.hidden=true;launch.setAttribute('aria-haspopup','dialog');
+const launch=$('ceiaLauncher');
 const dialog=el('dialog');dialog.id='ceiaDialog';dialog.setAttribute('aria-labelledby','ceiaTitle');
 dialog.innerHTML='<div class="ceia-head"><img src="./icons/icon-192.png" alt=""><div><strong id="ceiaTitle">Chef Caseirinho</strong><small>Seu assistente de encomendas</small></div><button type="button" class="ceia-close" aria-label="Fechar assistente">✕</button></div><div class="ceia-scroll"><div id="ceiaContent"></div><p class="ceia-status" id="ceiaStatus" role="status"></p><p class="ceia-note">Sugestões de porções são estimativas. Valores, disponibilidade, descontos, datas e pagamento são confirmados no carrinho da loja.</p></div>';
-document.body.append(launch,dialog);
+document.body.append(dialog);
 const root=$('ceiaContent'),status=$('ceiaStatus');
 let campaignId='',people=4,style='balanced',draft=new Map(),busy=false;
 const campaigns=()=>Array.from($('seasonalCampaignTabs')?.querySelectorAll('[data-season-tab]')||[]).map(n=>B.seasonalCampaign(n.dataset.seasonTab)).filter(Boolean);
@@ -544,7 +555,7 @@ dialog.querySelector('.ceia-close').onclick=close;
 dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
 dialog.addEventListener('close',()=>launch.focus());
 function start(){
- reset();bubble('Olá! 👋 Sou o Chef Caseirinho. Vamos montar uma ceia deliciosa? Escolha a ocasião.');
+ reset();campaignId='';bubble('Olá! 👋 Sou o Chef Caseirinho. Vamos montar uma ceia deliciosa? Escolha a ocasião.');
  const a=actions(),available=openCampaigns();
  for(const c of available)btn(a,(/natal/i.test(c.title)?'🎄 ':/ano novo|reveillon/i.test(norm(c.title))?'🥂 ':'🎁 ')+c.title,()=>{campaignId=c.id;choosePeople()},true);
  if(!available.length){bubble('Não há campanhas abertas disponíveis neste momento. Você pode atualizar o cardápio ou voltar à loja.');btn(a,'Atualizar campanhas',async()=>{status.textContent='Consultando cardápio...';try{await B.refreshCampaigns()}catch(_){}start()});}
@@ -635,13 +646,34 @@ async function addAll(button){
  finally{busy=false;button.disabled=false}
 }
 function sync(){
- const available=openCampaigns();
- launch.hidden=!(available.length||B.campaignSummary().count);
+ launch.hidden=!isCaseirinho();
 }
-launch.onclick=()=>{if(!dialog.open){start();dialog.showModal()}};
-window.addEventListener('caseirinho:seasonal-updated',sync);sync();
+const open=()=>{if(dialog.open)return;start();dialog.showModal();if(B.campaignSummary().loading){status.textContent='Carregando as campanhas da loja...';}};
+window.addEventListener('caseirinho:seasonal-updated',()=>{sync();if(dialog.open&&!campaignId&&!busy)start()});sync();
+launch.openCeia=open;return true;
 };
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+function addHomeEntry(){
+ if(!isCaseirinho()||document.getElementById('ceiaHomeEntry'))return;
+ const hero=document.querySelector('#caseirinhoShopHub .hub-hero');
+ if(!hero)return;
+ const wrap=document.createElement('div');wrap.id='ceiaHomeEntry';
+ const b=document.createElement('button');b.type='button';b.className='ceia-entry-button';b.setAttribute('data-ceia-open','');b.setAttribute('aria-haspopup','dialog');b.textContent='👨‍🍳 Monte sua ceia com o Chef Caseirinho';
+ const note=document.createElement('small');note.textContent='Escolha quantas pessoas e receba uma sugestão de cardápio.';
+ wrap.append(b,note);hero.append(wrap);
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest?.('[data-ceia-open]');if(!b)return;
+ if(!isCaseirinho())return;
+ if(init()){document.getElementById('ceiaLauncher').openCeia?.();return}
+ const original=b.textContent;b.textContent='Carregando assistente...';b.disabled=true;
+ let attempts=0;const timer=setInterval(()=>{
+  if(init()){clearInterval(timer);b.disabled=false;b.textContent=original;document.getElementById('ceiaLauncher').openCeia?.()}
+  else if(++attempts>=20){clearInterval(timer);b.disabled=false;b.textContent='Tentar abrir assistente novamente'}
+ },250);
+});
+function boot(){init();addHomeEntry();const main=document.querySelector('main');if(main&&!document.getElementById('ceiaHomeEntry')){const observer=new MutationObserver(()=>{addHomeEntry();if(document.getElementById('ceiaHomeEntry'))observer.disconnect()});observer.observe(main,{childList:true,subtree:true});setTimeout(()=>observer.disconnect(),15000)}}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
+window.addEventListener('load',()=>{init();addHomeEntry()},{once:true});
 })();
 </script>
 </body>
