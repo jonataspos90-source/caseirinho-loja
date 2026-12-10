@@ -597,6 +597,7 @@ function cardHtml(entry){
     <div class="product-body">
       <div class="category-label">${esc(c.nome)}</div>
       <h3>${esc(title)}</h3>
+      ${isUnitPancake(p)?'<div style="margin:6px 0;padding:8px;background:#fff4f7;color:#7b1438;border-radius:8px;font-size:13px;font-weight:700">❄️ Congelada · sem molho<br>Molho opcional: + R$ 2,49 / 60 g</div>':''}
       <div class="description">${esc(desc||'Produto selecionado da loja.')}</div>
       <div class="price">${grouped&&max>min+.001?'A partir de ':''}${priceInfo.current<priceInfo.regular?`<span style="font-size:.8em;color:#64748b">De </span><s style="color:#64748b;font-size:.82em">${money(priceInfo.regular)}</s> <strong style="color:#15803d">Por ${money(priceInfo.current)}</strong>`:money(min)}</div>
       ${blackFriday?`<div class="bf-validity" aria-label="Vigência Black Friday">🔴 BLACK FRIDAY · ${esc(blackFriday.from)} até ${esc(blackFriday.until)}</div>`:''}
@@ -1288,6 +1289,7 @@ function showProduct(id){
   E('modalQty').disabled=!canBuy(p);
   E('modalAdd').disabled=!canBuy(p)||catalog.loja?.ativo===false;
   E('modalAdd').textContent=canBuy(p)?'Adicionar ao carrinho':'Indisponível no momento';
+  pancakeModalSauce(p);
   renderGallery(images(p),0);
   openOverlay(E('productOverlay'));
 }
@@ -1321,7 +1323,25 @@ async function quickAdd(id,qty){
   });
   renderCart();toast('Produto adicionado ao carrinho.');
 }
+function isUnitPancake(p){return ['ms6hq90ye0n9h','ms6hpvuyudq1e','ms6hqp02zr3ii'].includes(String(p?.id));}
+function pancakeModalSauce(p){
+ const prior=E('pancakeModalSauce');if(prior)prior.remove();
+ if(!isUnitPancake(p))return;
+ const box=document.createElement('div');box.id='pancakeModalSauce';box.style.cssText='margin:12px 0;padding:12px;border:1px solid #e7c9d3;border-radius:12px;background:#fff9fb;color:#321b26';
+ const options=['sugo','3queijos','bolonhesa','branco'].map(x=>cartFindProduct('caseirinho-panqueca-molho-'+x+'-60g')).filter(x=>x&&canBuy(x));
+ box.innerHTML='<b style="color:#7b1438">❄️ Congelada e sem molho</b><p style="margin:6px 0">Escolha um molho opcional: 60 g por panqueca, + R$ 2,49 cada.</p><label>Molho<select id="pancakeModalSauceSelect" style="display:block;width:100%;padding:10px;margin-top:6px;border:1px solid #d9b4c0;border-radius:8px;background:white;color:#321b26"><option value="">Sem molho</option>'+options.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.nome.replace(/^Adicional de Molho /,''))+' · '+money(productPriceInfo(x).current)+'</option>').join('')+'</select></label><small>O molho escolhido será acrescentado a cada unidade. Para combinar sabores, use o carrinho.</small>';
+ E('modalAdd').before(box);
+}
+async function addSelectedProductWithSauce(){
+ const p=selectedProduct;if(!p||!canBuy(p))return;
+ const sauce=isUnitPancake(p)?cartFindProduct(E('pancakeModalSauceSelect')?.value):null;
+ const before=N(cart.find(x=>S(x.produtoId)===S(p.id))?.quantidade);
+ await quickAdd(p.id,E('modalQty').value);
+ const added=N(cart.find(x=>S(x.produtoId)===S(p.id))?.quantidade)-before;
+ if(sauce&&added>0&&canBuy(sauce))await quickAdd(sauce.id,added);
+}
 function pancakeSaucePanel(){
+ if(typeof document==='undefined')return;
  const pancakeIds=new Set(['ms6hq90ye0n9h','ms6hpvuyudq1e','ms6hqp02zr3ii']);
  const sauceIds=['sugo','3queijos','bolonhesa','branco'].map(x=>'caseirinho-panqueca-molho-'+x+'-60g');
  const options=sauceIds.map(id=>cartFindProduct(id)).filter(p=>p&&canBuy(p));
@@ -2677,7 +2697,7 @@ function wire(){
   E('productOverlay').onclick=e=>{if(e.target===E('productOverlay'))closeOverlay(E('productOverlay'))};
   E('simpleOverlay').onclick=e=>{if(e.target===E('simpleOverlay'))closeOverlay(E('simpleOverlay'))};
   E('cartDrawer').onclick=e=>{if(e.target===E('cartDrawer'))closeOverlay(E('cartDrawer'))};
-  E('modalAdd').onclick=()=>selectedProduct&&quickAdd(selectedProduct.id,E('modalQty').value);
+  E('modalAdd').onclick=()=>void addSelectedProductWithSauce();
   E('mode').onchange=modeChanged;
   E('cPhone').oninput=()=>{E('cPhone').value=formatPhone(E('cPhone').value);renderCart();renderSeasonalCheckout();};
   let cepTimer;
