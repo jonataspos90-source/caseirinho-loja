@@ -1321,6 +1321,25 @@ async function quickAdd(id,qty){
   });
   renderCart();toast('Produto adicionado ao carrinho.');
 }
+function pancakeSaucePanel(){
+ const pancakeIds=new Set(['ms6hq90ye0n9h','ms6hpvuyudq1e','ms6hqp02zr3ii']);
+ const sauceIds=['sugo','3queijos','bolonhesa','branco'].map(x=>'caseirinho-panqueca-molho-'+x+'-60g');
+ const options=sauceIds.map(id=>cartFindProduct(id)).filter(p=>p&&canBuy(p));
+ const count=cart.reduce((sum,x)=>sum+(pancakeIds.has(S(x.produtoId))?N(x.quantidade):0),0);
+ if(!count||!options.length)return;
+ const added=cart.reduce((sum,x)=>sum+(sauceIds.includes(S(x.produtoId))?N(x.quantidade):0),0);
+ const remaining=Math.max(0,Math.floor(count-added));
+ const panel=document.createElement('section');
+ panel.setAttribute('aria-label','Molho opcional para panquecas');
+ panel.style.cssText='margin:10px 0;padding:14px;border:1px solid #e7c9d3;border-radius:14px;background:#fff9fb;color:#321b26;display:grid;gap:9px';
+ panel.innerHTML='<b style="font-size:1rem;color:#7b1438">🍅 Quer molho para suas panquecas?</b><small>As panquecas são congeladas e vêm sem molho. É opcional: 60 g por panqueca, + R$ 2,49 por porção. Você pode combinar sabores.</small><small><b>'+added+' de '+count+' porções selecionadas</b></small>'+(remaining>0?'<label>Escolha o molho<select data-pancake-sauce style="display:block;width:100%;margin-top:5px;padding:10px;border:1px solid #d9b4c0;border-radius:9px;background:#fff;color:#321b26">'+options.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.nome.replace(/^Adicional de Molho /,''))+' · '+money(productPriceInfo(p).current)+'</option>').join('')+'</select></label><label>Quantas panquecas receberão este molho?<input data-pancake-sauce-qty type="number" min="1" max="'+remaining+'" step="1" value="'+remaining+'" inputmode="numeric" style="display:block;width:100%;margin-top:5px;padding:9px;border:1px solid #d9b4c0;border-radius:9px;background:#fff;color:#321b26"></label><button type="button" class="primary" data-pancake-sauce-add>Adicionar molho</button><small>Se não quiser molho, continue normalmente.</small>':'<small>Você pode alterar ou remover os molhos na lista do carrinho.</small>');
+ E('cartItems').prepend(panel);
+ const select=panel.querySelector('[data-pancake-sauce]'),qty=panel.querySelector('[data-pancake-sauce-qty]'),button=panel.querySelector('[data-pancake-sauce-add]');
+ if(!button)return;
+ const update=()=>{const p=cartFindProduct(select.value),q=Number(qty.value),ok=Number.isInteger(q)&&q>=1&&q<=remaining&&p&&canBuy(p);button.disabled=!ok;button.textContent=ok?'Adicionar '+q+' porção(ões) · '+money(q*productPriceInfo(p).current):'Informe de 1 a '+remaining+' porções';};
+ select.onchange=update;qty.oninput=update;update();
+ button.onclick=()=>{const q=Number(qty.value),p=cartFindProduct(select.value);if(!p||!canBuy(p)||!Number.isInteger(q)||q<1||q>remaining)return;void quickAdd(p.id,q);};
+}
 function renderCart(){
   if(seasonalCampaignId&&!seasonalCartParts().seasonal.length){seasonalCampaignId='';removeLocal(SEASON_KEY);}
   // Repare também carrinhos persistidos antes da atualização do catálogo.
@@ -1384,6 +1403,7 @@ function renderCart(){
   E('cartItems').innerHTML=(hasCatalogMismatch?'<div class="cx-highlight warn" role="alert"><b>Há um produto antigo no carrinho que não confere com o catálogo atual.</b> Remova esse item e selecione-o novamente antes de finalizar. A loja não enviará um produto diferente do escolhido.</div>':'')+([...groups.values()].map(renderGroup).join('')||'<div class="empty">Seu carrinho está vazio.</div>');
   if(promoTotals.savings>0)E('cartItems').insertAdjacentHTML('afterbegin',`<div style="margin-bottom:10px;padding:10px 12px;border-radius:10px;background:#f0fdf4;color:#166534;font-weight:800">Você economiza ${money(promoTotals.savings)} nas promoções do carrinho.</div>`);
 
+  pancakeSaucePanel();
   E('cartItems').querySelectorAll('[data-minus]').forEach(b=>b.onclick=()=>{
     const i=N(b.dataset.minus),x=cart[i],p=cartFindProduct(x.produtoId),rule=selectedSeasonalCampaign()?.products?.find(y=>S(y.id)===S(x.produtoId)),min=Math.max(p?minQty(p):1,N(rule?.minQuantity)||1),step=p?stepQty(p):1;
     if(N(x.quantidade)-step<min-1e-9)return toast('Use Remover para retirar o produto do carrinho.');
