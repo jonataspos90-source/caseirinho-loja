@@ -1,4 +1,4 @@
-const CACHE='caseirinho-loja-v9.10.126-freight-20261207';
+const CACHE='caseirinho-loja-v9.10.127-panqueca-20261210';
 const PROMOTIONJS='./ecommerce-promotions-v910.js';
 const PROMOTIONJS_TAG='<script src="./ecommerce-promotions-v910.js?v=910181" defer></'+'script>';
 const HOTFIX931='./store-hotfix-v9-3-1.js';
