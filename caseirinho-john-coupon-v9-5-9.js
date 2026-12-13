@@ -39,23 +39,7 @@ function desiredCheckoutTotal(subtotal,shipping,shippingPending,discount){
   const discounted=round2(Math.max(0,subtotal-discount));
   return shippingPending?money(discounted)+' + frete':money(round2(discounted+shipping));
 }
-function renderDiscount(){
-  const totals=document.querySelector('.totals'),subEl=document.getElementById('subtotal'),shipEl=document.getElementById('shipping'),grand=document.getElementById('grandTotal');
-  if(!totals||!subEl||!shipEl||!grand)return;
-  let row=document.getElementById('coupon958DiscountRow');
-  if(!row){row=document.createElement('div');row.id='coupon958DiscountRow';row.className='coupon958-discount';row.innerHTML='<span id="coupon958DiscountLabel">🏷️ Cupom</span><b id="coupon958DiscountValue">- R$ 0,00</b>';totals.insertBefore(row,totals.querySelector('.grand')||null)}
-  const subtotal=parseMoney(subEl.textContent),shippingPending=/cot|pend|frete/i.test(S(shipEl.textContent))&&!/R\$/i.test(S(shipEl.textContent)),shipping=parseMoney(shipEl.textContent),st=activeCouponState();
-  if(!st){row.hidden=true;return}
-  const coupon=st.coupon||{};
-  const discount=st.code===FIRST_CODE?round2(subtotal*.10):couponDiscount(coupon,subtotal);
-  row.hidden=false;
-  const pct=st.code===FIRST_CODE?10:(isPercent(coupon)?N(coupon.value||coupon.valor):0);
-  const label=document.getElementById('coupon958DiscountLabel'),value=document.getElementById('coupon958DiscountValue');
-  if(label)label.textContent=`🏷️ ${st.code}${pct?` (${pct}%)`:''}`;
-  if(value)value.textContent='- '+money(discount);
-  const expected=desiredCheckoutTotal(subtotal,shipping,shippingPending,discount);
-  if(grand.textContent!==expected)grand.textContent=expected;
-}
+function renderDiscount(){window.CaseirinhoCoupon958?.renderDiscountTotals?.();window.CaseirinhoCheckoutTotals.refresh();}
 function scheduleRender(){if(renderQueued)return;renderQueued=true;requestAnimationFrame(()=>{renderQueued=false;renderDiscount()})}
 function clearLocalState(){try{localStorage.removeItem(KEY)}catch(_){}scheduleRender()}
 
