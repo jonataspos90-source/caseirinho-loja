@@ -163,13 +163,7 @@ function showMixed({season,regular,regularPaymentLabel='',onOrders}={}){
   total.innerHTML='<span>Total dos dois pedidos (não é um único pagamento)</span><b>'+brl(N(season.total)+N(regular.total))+'</b>';
   body.appendChild(total);
  }
- const proof=document.createElement('section');proof.className='caseirinho-receipt-proof';
- const title=document.createElement('h3');title.textContent='🔔 Para liberar a produção, envie o comprovante do sinal';
- const detail=document.createElement('p');
- detail.textContent='Gere o código Pix com o sinal de '+brl(deposit)+' pelo botão abaixo e envie a foto ou PDF do comprovante pelo WhatsApp. O Caseirinho verificará o pagamento. O valor do pedido comum não deve ser incluído neste PIX.';
- proof.append(title,detail,copyBlock(season),whatsappButton(sc?[sc]:[],true,'📲 Enviar comprovante do sinal pelo WhatsApp'));
- const small=document.createElement('small');small.textContent='A mensagem do WhatsApp é preparada apenas para a encomenda nº '+(sc||'informada')+'. Anexe o comprovante manualmente. O envio não confirma automaticamente o pagamento.';
- proof.appendChild(small);body.appendChild(proof);
+ const pending=document.createElement('p');pending.className='caseirinho-receipt-note';pending.textContent='Pedido recebido — aguardando análise da loja. O pagamento de cada pedido será liberado em Meus pedidos após o aceite.';body.appendChild(pending);
  navigationButtons(actions,onOrders);
  return true;
 }
@@ -202,8 +196,9 @@ function showSingle({order,receiptNode,onOrders,publicPaymentLabel=''}={}){
   if(oldPay){oldPay.classList.add('caseirinho-receipt-mp');body.appendChild(oldPay);}
   const details=document.createElement('details');details.className='caseirinho-receipt-details';
   const summary=document.createElement('summary');summary.textContent='Ver detalhes e condições do pedido';
-  details.append(summary,receiptNode);body.appendChild(details);
+  receiptNode.querySelectorAll('[data-copy-season-pix], .caseirinho-proof-notice').forEach(el=>el.remove());details.append(summary,receiptNode);body.appendChild(details);
  }
+ if(isPix(payment)&&!onlinePix){const pending=document.createElement('p');pending.className='caseirinho-receipt-note';pending.textContent='Pedido recebido — aguardando análise da loja. O Pix e o envio do comprovante serão liberados em Meus pedidos após o aceite.';body.appendChild(pending);navigationButtons(actions,onOrders);return true;}
  if(onlinePix){
   const note=document.createElement('p');note.className='caseirinho-receipt-note';note.textContent='O Mercado Pago confirmará o recebimento automaticamente. Use apenas o código Copia e Cola vinculado a este pedido; não envie Pix para outra chave.';body.appendChild(note);navigationButtons(actions,onOrders);return true;
  }
