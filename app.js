@@ -606,7 +606,7 @@ function cardHtml(entry){
       <div class="availability ${ok?'':'no'}">${esc(availability)}</div>
       <div class="actions">
         <button class="view-btn" data-view="${esc(p.id)}" type="button">${grouped?'Escolher '+esc(gm.title.toLowerCase()):'Ver produto'}</button>
-        ${grouped?'':`<button class="add-btn" data-add="${esc(p.id)}" type="button" ${canBuy(p)&&catalog.loja?.ativo!==false?'':'disabled'}>+ Carrinho</button>`}
+        ${grouped?'':`<button class="add-btn" data-add="${esc(p.id)}" type="button" ${canBuy(p)&&catalog.loja?.ativo!==false?'':'disabled'} >Adicionar</button>`}
       </div>
     </div>
   </article>`;
@@ -658,9 +658,39 @@ function promoPackHtml(entries,group){
     <div class="promo-pack-grid">${items}</div>
   </section>`;
 }
+function syncCardCartControls(root=document){
+ for(const card of root.querySelectorAll('.product-card')){
+  const actions=card.querySelector('.actions');if(!actions)continue;
+  const buttons=[...actions.querySelectorAll('button.add-btn')];
+  const add=buttons.find(b=>b.classList.contains('card-add-selected'))||buttons[0];
+  if(!add)continue;
+  buttons.filter(b=>b!==add).forEach(b=>b.remove());
+  const id=add.classList.contains('card-add-selected')?card.dataset.selectedProductId:add.dataset.add;
+  const p=id&&cartFindProduct(id),row=id&&cart.find(x=>S(x.produtoId)===S(id));
+  const qty=N(row?.quantidade),old=actions.querySelector('.caseirinho-card-quantity');
+  const available=p&&canBuy(p)&&catalog.loja?.ativo!==false;
+  if(!available||!qty){
+   old?.remove();add.hidden=false;
+   if(available&&add.textContent!=='Adicionar')add.textContent='Adicionar';
+   continue;
+  }
+  add.hidden=true;
+  if(old?.dataset.productId===S(id)&&old.dataset.quantity===S(qty))continue;
+  old?.remove();
+  const box=document.createElement('div');box.className='caseirinho-card-quantity';box.dataset.productId=S(id);box.dataset.quantity=S(qty);
+  box.style.cssText='display:flex;flex-direction:column;gap:4px;flex:1;min-width:90px;text-align:center';
+  box.innerHTML='<small role="status" style="color:#166534;font-weight:800">Adicionado ✓</small><div style="display:flex;align-items:center;justify-content:space-between;gap:5px"><button class="soft" type="button" style="min-height:44px;min-width:36px" aria-label="Diminuir quantidade">−</button><b>'+esc(qty)+'</b><button class="soft" type="button" style="min-height:44px;min-width:36px" aria-label="Aumentar quantidade">+</button></div>';
+  const [minus,plus]=box.querySelectorAll('button');
+  minus.onclick=e=>{e.stopPropagation();const i=cart.findIndex(x=>S(x.produtoId)===S(id));if(i<0)return;const rule=selectedSeasonalCampaign()?.products?.find(x=>S(x.id)===S(id));const min=Math.max(minQty(p),N(rule?.minQuantity)||1),step=stepQty(p);if(N(cart[i].quantidade)-step<min-1e-9)cart.splice(i,1);else cart[i].quantidade-=step;renderCart()};
+  plus.onclick=e=>{e.stopPropagation();void quickAdd(id)};
+  actions.appendChild(box);
+ }
+}
+window.CaseirinhoSyncCardCartControls=syncCardCartControls;
 function wireProductCards(root){
   root.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>showProduct(b.dataset.view));
   root.querySelectorAll('[data-add]').forEach(b=>b.onclick=e=>{e.stopPropagation();quickAdd(b.dataset.add)});
+  syncCardCartControls(root);
 }
 function updateCategoryHeader(){
   const group=catalogGroups().find(g=>S(g.cat.id)===S(activeCategory));
@@ -1443,7 +1473,7 @@ function renderCart(){
   E('grandTotal').textContent=freight.pending?money(sub)+' + frete':money(roundMoney(sub+freight.value));
   // Atualize a discriminação por último: outras camadas também observam o subtotal.
   syncPackPriceRows(promoTotals);
-  updateDateMin();
+  updateDateMin();syncCardCartControls();
 }
 function roundMoney(value){return Math.round((N(value)+Number.EPSILON)*100)/100}
 function syncPackPriceRows(pricing){
@@ -1505,7 +1535,53 @@ function dayOf(iso){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(S(iso)))return -1;
   const [y,m,d]=iso.split('-').map(Number);return new Date(Date.UTC(y,m-1,d)).getUTCDay();
 }
-function allowedDate(iso,mode){const campaign=selectedSeasonalCampaign();if(campaign&&seasonalCampaignId)return (campaign.fulfillmentDates||[]).includes(iso);return serviceDays(mode).includes(dayOf(iso))}
+function regularSlots(iso,mode){
+ if(!serviceDays(mode).includes(dayOf(iso)))return [];
+ return window.CaseirinhoHoursBanner?.getSlots?.(catalog.loja,iso)??null;
+}
+function localServiceDate(days=0){
+ const today=window.CaseirinhoHoursBanner?.local?.(new Date())?.date||new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
+ const date=new Date(today+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+days);return date.toISOString().slice(0,10);
+}
+function allowedDate(iso,mode){
+ const campaign=selectedSeasonalCampaign();if(campaign&&seasonalCampaignId)return (campaign.fulfillmentDates||[]).includes(iso);
+ if(!iso||iso<localServiceDate()||!serviceDays(mode).includes(dayOf(iso)))return false;
+ const slots=regularSlots(iso,mode);
+ return slots===null?true:slots.length>0;
+}
+function syncPickupSlots(mode){
+ const time=E('time');if(!time)return;
+ let select=E('pickupSlots');
+ if(!select){select=document.createElement('select');select.id='pickupSlots';select.setAttribute('aria-label','Faixa de horário da retirada');time.after(select);select.onchange=()=>{time.value=select.value;};}
+ const active=mode==='RETIRADA'&&!seasonalCampaignId;
+ time.hidden=active;time.required=false;select.hidden=!active;select.required=active;select.disabled=!active;
+ if(!active)return;
+ const slots=regularSlots(E('date').value,mode);
+ const old=select.value;
+ const markup=(slots||[]).map(x=>'<option value="'+esc(x.inicio)+'">'+esc(x.inicio+'–'+x.fim)+'</option>').join('')||'<option value="">Sem faixa disponível — consulte a loja</option>';
+ if(select.innerHTML!==markup)select.innerHTML=markup;
+ if((slots||[]).some(x=>x.inicio===old))select.value=old;
+ time.value=select.value;
+}
+function regularDateOptions(min,mode){
+ const rows=[];
+ for(let i=0;i<45;i++){const d=new Date(min+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+i);const iso=d.toISOString().slice(0,10);if(allowedDate(iso,mode))rows.push(iso);}
+ return rows;
+}
+function syncRegularDate(min,mode){
+ const input=E('date');
+ let select=E('validServiceDate');
+ if(!select){select=document.createElement('select');select.id='validServiceDate';select.setAttribute('aria-label','Data disponível de atendimento');input.after(select);select.onchange=()=>{input.value=select.value;syncPickupSlots(modeChangedValue());};}
+ const active=!seasonalCampaignId;input.hidden=active;input.required=!active;select.hidden=!active;select.required=active;select.disabled=!active;
+ if(!active)return;
+ const dates=regularDateOptions(min,mode),old=input.value;
+ const markup=dates.map(iso=>'<option value="'+esc(iso)+'">'+esc(new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC',weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(iso+'T12:00:00Z')))+'</option>').join('')||'<option value="">Sem data disponível</option>';
+ if(select.innerHTML!==markup)select.innerHTML=markup;
+ if(dates.includes(old))select.value=old;
+ input.value=select.value;syncPickupSlots(mode);
+}
+function modeChangedValue(){return E('mode')?.value||'RETIRADA'}
+
 function nextAllowed(min,mode){
   let d=new Date(min+'T12:00:00');
   for(let i=0;i<30;i++){const x=d.toISOString().slice(0,10);if(allowedDate(x,mode))return x;d.setDate(d.getDate()+1)}
@@ -1516,19 +1592,19 @@ function updateDateMin(){
   const season=selectedSeasonalCampaign();
   if(season&&seasonalCampaignId){const ds=A(season.fulfillmentDates).slice().sort();E('date').min=ds[0]||'';E('date').max=ds.at(-1)||'';
    if(!ds.includes(E('date').value))E('date').value=E('seasonalFulfillmentDate')?.value||ds[0]||'';
-   E('deliveryDays').textContent='Datas de '+(E('mode')?.value==='ENTREGA'?'entrega':'retirada')+' para '+season.title+': '+ds.map(seasonalDateBR).join(' · ');return;}
+   E('deliveryDays').textContent='Datas de '+(E('mode')?.value==='ENTREGA'?'entrega':'retirada')+' para '+season.title+': '+ds.map(seasonalDateBR).join(' · ');syncRegularDate('',modeChangedValue());syncPickupSlots(modeChangedValue());return;}
   E('date').max='';
   let days=Math.max(0,N(catalog.loja?.antecedenciaPadraoDias));
   for(const x of cart){const p=cartFindProduct(x.produtoId);days=Math.max(days,N(p?.antecedenciaDias))}
-  const d=new Date();d.setDate(d.getDate()+days);
-  const min=d.toISOString().slice(0,10),mode=E('mode')?.value||'RETIRADA';
+  const min=localServiceDate(days),mode=modeChangedValue();
   E('date').min=min;
   if(!E('date').value||E('date').value<min||!allowedDate(E('date').value,mode))E('date').value=nextAllowed(min,mode);
   const labels=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
   const next=nextAllowed(min,mode);
   const nextDate=new Date(next+'T12:00:00Z');
   const nextLabel=new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC',weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'}).format(nextDate);
-  E('deliveryDays').innerHTML=`<b>Dias disponíveis para ${mode==='ENTREGA'?'entrega':'retirada'}:</b> ${serviceDays(mode).map(x=>labels[x]).join(', ')}.<br><b>Próxima data disponível:</b> ${nextLabel}.`;
+  syncRegularDate(min,mode);
+  E('deliveryDays').innerHTML=`<b>Dias disponíveis para ${mode==='ENTREGA'?'entrega':'retirada'}:</b> ${serviceDays(mode).map(x=>labels[x]).join(', ')}.<br><b>Próxima data disponível:</b> ${E('date').value?esc(new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC',weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(E('date').value+'T12:00:00Z'))):'Consulte a loja'}.<br><b>Horários de funcionamento</b>${window.CaseirinhoHoursBanner?.weeklyText?.(catalog.loja)||''}`;
 }
 
 // Política informativa de pedidos após o expediente (fuso da loja: São Paulo).
@@ -1801,6 +1877,7 @@ async function confirmDeliveryExperience(){
   });
 }
 function pixCard(pix,order){
+  if(norm(order?.status)!=='ACEITO'||order?.pagamentoPix?.status==='CONFIRMADO_MANUALMENTE'||order?.encomendaSazonal?.depositStatus==='PAID')return '';
   if(order?.encomendaSazonal){if(order.encomendaSazonal.depositStatus==='PAID'||!/PIX/i.test(S(order.formaPagamento))||mpSelected(order.formaPagamento))return '';return '<div class="pix-card" data-pix-937="1"><b>Pix Ton · sinal mínimo '+money(order.encomendaSazonal.depositDue)+'</b><p>Escolha de 50% até 100% e gere o código com valor preenchido.</p><button class="primary" type="button" data-seasonal-pix-order="'+esc(order.id)+'">Escolher valor e copiar Pix</button></div>';}
   if(!pix?.chave)return'';
   return `<div class="pix-card"><div class="pix-title">💠 PIX disponível</div>
@@ -2101,7 +2178,7 @@ async function submitMixedOrder(ev){
    '<br>Produtos: '+parts.regular.map(x=>esc(x.quantidade+' × '+x.nome)).join(', ')+
    '<br>Estimativa: '+money(estimatedRegular)+' · Pagamento: '+esc(paymentPublicLabel(regularPayment))+'</p>'+
    '<div class="cx-note" style="background:#effaf2;border:1px solid #a9d1b9;color:#19513a;font-size:13px;line-height:1.65"><b>💰 RESUMO — QUANTO PAGAR E QUANDO</b><br>'+
-   '<b>💚 Sinal da encomenda via PIX: '+money(split.deposit)+'</b><br>Chave: 69.195.483/0001-23. Pague somente o sinal após registrar os pedidos.<br>'+
+   '<b>💚 Sinal da encomenda via PIX: '+money(split.deposit)+'</b><br>Pague somente o sinal após o aceite da loja em Meus pedidos.<br>'+
    '<b>🛒 Pedido comum ('+esc(paymentPublicLabel(regularPayment))+'): '+money(estimatedRegular)+'</b><br>'+esc(regularInstruction)+'<br>'+
    '<b>📦 Saldo da encomenda na entrega/retirada: '+money(split.balance)+'</b><br>'+
    '<b>💰 SOMA DOS PAGAMENTOS INICIAIS: '+money(roundMoney(split.deposit+estimatedRegular))+'</b><br>São pagamentos separados. O pedido comum deve ser pago no método escolhido, quando liberado.<br>'+
@@ -2260,7 +2337,8 @@ async function submitOrder(ev){
     if(!isAll&&cart.some(x=>!campaignIds.has(S(x.produtoId))))return toast('O carrinho de encomenda contém produtos fora da campanha.');
     if(cart.some(x=>{const rule=c.products.find(p=>S(p.id)===S(x.produtoId));return !!rule&&(N(x.quantidade)<N(rule.minQuantity)||N(rule.maxQuantity)>0&&N(x.quantidade)>N(rule.maxQuantity))}))return toast('Revise as quantidades mínimas/máximas da campanha.');
     if(cart.filter(x=>campaignIds.has(S(x.produtoId))).reduce((sum,x)=>sum+N(x.quantidade),0)<N(c.minTotalQuantity))return toast('Quantidade mínima total da encomenda: '+c.minTotalQuantity);
-  }else if(!allowedDate(E('date').value,mode))return toast('A data escolhida não está disponível.');
+  }else if(!allowedDate(E('date').value,mode)||E('date').value<E('date').min)return toast('A data escolhida não está disponível.');
+  if(!seasonalCampaignId&&mode==='RETIRADA'&&!(regularSlots(E('date').value,mode)||[]).some(x=>x.inicio===E('time').value)){syncPickupSlots(mode);return toast('Escolha uma faixa de retirada dentro do horário de atendimento.');}
 
   if(mode==='ENTREGA'){
     const a=address();
@@ -2270,14 +2348,6 @@ async function submitOrder(ev){
   }
 
   const afterHours=seasonalCampaignId?null:storeHoursStatus();
-  if(afterHours?.closed){
-    const proceed=await customerDialog({
-      title:'Loja fechada no momento',icon:'🕘',locked:true,
-      html:'<div class="cx-highlight warn"><b>Seu pedido será recebido agora, mas a loja está fechada.</b></div><p>Próximo início do atendimento: <b>'+esc(afterHours.nextOpening)+'</b>.</p><p>A equipe organizará o pedido no primeiro horário de funcionamento e confirmará o horário disponível para '+(mode==='ENTREGA'?'entrega':'retirada')+'.</p>',
-      actions:[{label:'Voltar',value:false},{label:'Fazer pedido mesmo assim',value:true,primary:true}]
-    });
-    if(!proceed)return;
-  }
   // Confirmação explícita das condições antes de registrar encomendas especiais.
   // Não presume renúncia ao direito legal de arrependimento.
   if(seasonalCampaignId){
@@ -2321,7 +2391,7 @@ async function submitOrder(ev){
     formaPagamento:E('payment').value,
     entrega:mode==='ENTREGA'?address():{},
     itens:cart.map(x=>({produtoId:S(x.produtoId),quantidade:N(x.quantidade)})),
-    observacao:[afterHours?.closed?'[PEDIDO FORA DO HORÁRIO · Primeiro atendimento previsto: '+afterHours.nextOpening+' · Horário da entrega/retirada sujeito à confirmação.]':'',S(E('obs').value).trim()].filter(Boolean).join('\n').slice(0,1000),
+    observacao:[!seasonalCampaignId&&mode==='RETIRADA'?'[FAIXA DE RETIRADA: '+(E('pickupSlots')?.selectedOptions?.[0]?.textContent||E('time').value)+']':'',afterHours?.closed?'[PEDIDO FORA DO HORÁRIO · Primeiro atendimento previsto: '+afterHours.nextOpening+' · Horário da entrega/retirada sujeito à confirmação.]':'',S(E('obs').value).trim()].filter(Boolean).join('\n').slice(0,1000),
     lgpd:{
       consent:true,
       consentAt:now,
@@ -2569,9 +2639,13 @@ function ordersCardsHtml(orders){
       norm(o.freteDecisaoCliente||'PENDENTE')==='PENDENTE' &&
       !['ACEITO','REJEITADO','CANCELADO'].includes(st);
 
-    return `<div class="order-card"><div class="order-top"><div><b>${esc(o.codigo||o.id)}</b><br><small>${new Date(o.criadoEm||o.createdAt||o.savedAt||Date.now()).toLocaleString('pt-BR')}</small></div><span class="status-badge ${esc(st)}">${esc(customerStatusLabel(st))}</span></div>
+    const pixManual=/PIX/i.test(S(o.formaPagamento))&&!mpSelected(o.formaPagamento);
+    const confirmed=o.pagamentoPix?.status==='CONFIRMADO_MANUALMENTE'||o.encomendaSazonal?.depositStatus==='PAID';
+    const stage=pixManual&&confirmed?'confirmed':pixManual&&st==='ACEITO'?'accepted':'pending';
+    return `<div class="order-card" data-payment-stage="${stage}"><div class="order-top"><div><b>${esc(o.codigo||o.id)}</b><br><small>${new Date(o.criadoEm||o.createdAt||o.savedAt||Date.now()).toLocaleString('pt-BR')}</small></div><span class="status-badge ${esc(st)}">${esc(customerStatusLabel(st))}</span></div>
       <div class="order-customer-grid">${window.JohnOrderAmounts.lines(o).map(([label,value])=>`<div><small>${esc(label)}</small><b>${esc(value)}</b></div>`).join('')}${delivery?`<div><small>Entrega</small><b>${esc(orderTimeText(o))}</b></div>`:''}</div>
       ${luckyOrderHtml(o)}
+      ${pixManual&&!['REJEITADO','CANCELADO','FRETE_RECUSADO_CLIENTE','ENTREGUE','RETIRADO','PRONTO','CONCLUIDO','FINALIZADO'].includes(st)?`<div class="cx-note" role="status"><b>${stage==='confirmed'?'3. Pagamento confirmado — em produção':stage==='accepted'?'2. Pedido aceito — pague agora':'1. Pedido recebido — aguardando análise da loja'}</b></div>`:''}
       ${o.encomendaSazonal?'<div class="seasonal-finance-summary"><b>🎄 Encomenda '+esc(o.encomendaSazonal.campaignTitle||'sazonal')+'</b><br>💚 Sinal (50%): '+money(o.encomendaSazonal.depositDue)+' · '+(o.encomendaSazonal.depositStatus==='PAID'?'✅ Confirmado':'⏳ Aguardando pagamento')+'<br>📦 Na entrega/retirada: '+money(o.encomendaSazonal.balanceDue)+' · '+(o.encomendaSazonal.balanceStatus==='PAID'?'✅ Quitado':'Pendente')+'</div>':''}
       ${window.JohnOrderAmounts.celebration(o)?`<div class="cx-note ok" style="color:#166534;font-weight:800">${esc(window.JohnOrderAmounts.celebration(o))}</div>`:''}
       ${o.freteStatus==='COTACAO_PENDENTE'?'<div class="cx-note">🛵 A loja calculará a entrega e enviará o valor aqui para sua aprovação.</div>':''}
@@ -2707,7 +2781,7 @@ function wire(){
     cepResolved=false;clearTimeout(cepTimer);if(d.length===8)cepTimer=setTimeout(lookupCep,250);
   };
   E('number').oninput=renderCart;
-  E('date').onchange=()=>{if(!allowedDate(E('date').value,E('mode').value))toast('Escolha um dos dias disponíveis.')};
+  E('date').onchange=()=>{if(!allowedDate(E('date').value,E('mode').value)){toast('Escolha um dos dias disponíveis.');updateDateMin()}else syncPickupSlots(modeChangedValue())};
   E('checkout').onsubmit=submitOrder;
   E('navOrders').onclick=showOrders;E('navStore').onclick=showStore;E('navReviews').onclick=showReviews;
   E('navWhats').onclick=()=>whatsapp();
