@@ -44,21 +44,21 @@
       }
       if(E('cName'))E('cName').value=name;
       if(E('cPhone'))E('cPhone').value=formatPhone(phone);
-      // Keep cart identification in sync, including carts restored from earlier visits.
-      window.CaseirinhoEngagement961?.sendSnapshot?.(true);
-      window.dispatchEvent(new CustomEvent('caseirinho:customer-identified',{detail:{name,phone,consent:true}}));
+      // O cadastro confirmado libera o cardápio imediatamente; módulos opcionais não podem bloquear a entrada.
       document.body.classList.remove('customer-identification-required');
       E('customerIdentityGate').hidden=true;
+      window.dispatchEvent(new CustomEvent('caseirinho:customer-identified',{detail:{name,phone,consent:true}}));
       window.dispatchEvent(new Event('resize'));
       E('homeBtn')?.focus();
-      // Não pedir código de pedido ao entrar. Recuperação fica opcional em Meus pedidos.
-      await window.CaseirinhoCustomerHistory?.sync?.();
+      Promise.resolve().then(()=>window.CaseirinhoEngagement961?.sendSnapshot?.(true)).catch(()=>{});
+      Promise.resolve().then(()=>window.CaseirinhoCustomerHistory?.sync?.()).catch(()=>{});
     }catch(_){
       status.textContent=serverMessage||'Não conseguimos salvar agora. Verifique sua conexão e toque em Entrar no cardápio para tentar novamente.';
     }finally{clearTimeout(timer);busy=false;button.disabled=false;button.textContent='Entrar no cardápio'}
   }
   function install(){
-    const form=E('customerIdentityForm');if(!form)return;
+    const form=E('customerIdentityForm');if(!form||form.dataset.identityBound==='true')return;
+    form.dataset.identityBound='true';form.noValidate=true;
     const p=readProfile();E('identityName').value=String(p.nome||'');E('identityPhone').value=formatPhone(p.telefone||'');
     E('identityPhone').addEventListener('blur',()=>{E('identityPhone').value=formatPhone(E('identityPhone').value)});
     form.addEventListener('submit',submit);
