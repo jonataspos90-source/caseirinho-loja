@@ -828,7 +828,7 @@ function renderSearchSuggestions(){
 
 function seasonalCampaign(id){return seasonalCampaigns.find(c=>S(c.id)===S(id))||null}
 function selectedSeasonalCampaign(){return seasonalCampaign(seasonalCampaignId)}
-const seasonalSplit=amount=>{const cents=Math.round(N(amount)*100),deposit=Math.ceil(cents/2);return{deposit:deposit/100,balance:(cents-deposit)/100}};
+const seasonalSplit=(amount,subtotal=amount,base='TOTAL')=>{const cents=Math.round(N(amount)*100),deposit=Math.ceil((base==='PRODUCTS'?Math.round(N(subtotal)*100):cents)/2);return{deposit:deposit/100,balance:(cents-deposit)/100}};
 function seasonVirtualProducts(){
  const c=selectedSeasonalCampaign();
  return A(c?.products).filter(p=>p.exclusive===true).map(p=>({
@@ -959,7 +959,7 @@ function renderSeasonalCampaigns(){
  E('seasonalBannerText').textContent=chosen.bannerText||chosen.description||'Reserve seus produtos para datas especiais.';
  const bannerNotice=E('seasonalBannerNotice');
  if(bannerNotice)bannerNotice.textContent=orderable
-  ?'💚 50% de sinal na encomenda · 50% na entrega ou retirada'
+  ?(chosen.depositBase==='PRODUCTS'?'💚 Sinal de 50% dos produtos · frete e saldo na entrega ou retirada':'💚 50% de sinal na encomenda · saldo na entrega ou retirada')
   :chosen.status==='FECHADA'?'🔒 Encomendas fechadas no momento. Cardápio publicado para consulta.'
   :chosen.status==='AGENDADA'?'📅 Em breve: encomendas ainda não abertas.'
   :'📦 Prazo de encomendas encerrado. Confira nosso cardápio.';
@@ -1004,7 +1004,7 @@ function renderSeasonalCheckout(){
  const regularFreight=freightInfo(true);
  const seasonTotal=roundMoney((joined?jointPrice:seasonalPrice)+fees);
  const separateNormalTotal=roundMoney(regularPrice+(regularFreight.pending?0:regularFreight.value));
- const split=seasonalSplit(seasonTotal);
+ const split=seasonalSplit(seasonTotal,joined?jointPrice:seasonalPrice,c.depositBase);
  E('seasonalFinanceSummary').innerHTML=(joined?
   '🎄 <b>Encomenda única com todos os itens</b><br>Valor previsto: <b>'+money(seasonTotal)+'</b><br>'+
   '💚 Pagar 50% de sinal via PIX: <b>'+money(split.deposit)+'</b><br>'+
@@ -1030,7 +1030,7 @@ function renderSeasonalCheckout(){
   const methods=paymentOptionsForRegular();
   mixedOptions.innerHTML=
    '<div class="caseirinho-mixed-choice"><b>🛒 Como deseja finalizar os dois tipos de produto?</b>'+
-   '<label><input type="radio" name="mixedOrderChoice" value="ENCOMENDA_UNICA"'+(joined?' checked':'')+'> <span><strong>🎄 Tudo como UMA encomenda</strong><small>Todos os produtos para a data especial, 1 pedido e 50% de sinal sobre o total.</small></span></label>'+
+   '<label><input type="radio" name="mixedOrderChoice" value="ENCOMENDA_UNICA"'+(joined?' checked':'')+'> <span><strong>🎄 Tudo como UMA encomenda</strong><small>Todos os produtos para a data especial, 1 pedido e sinal de 50% conforme a campanha.</small></span></label>'+
    '<label><input type="radio" name="mixedOrderChoice" value="SEPARADOS"'+(!joined?' checked':'')+'> <span><strong>🛍️ Separar em 2 pedidos</strong><small>Encomenda com 50% de sinal + compra comum com pagamento próprio.</small></span></label></div>'+
    (joined?
     '<div class="caseirinho-mixed-all"><b>✅ Todos os itens serão entregues/retirados na data da encomenda: '+esc(seasonalDateBR(chosen))+'</b><p>Inclui '+parts.seasonal.length+' item(ns) de encomenda e '+parts.regular.length+' item(ns) comuns. O pedido será único.</p></div>':
@@ -2184,7 +2184,7 @@ async function submitMixedOrder(ev){
  const estimatedSeason=seasonalPricing(parts.seasonal).subtotal+(mode==='ENTREGA'?N(f.value):0);
  const regularFreight=freightInfo(true);
  const estimatedRegular=sum(parts.regular)+(mode==='ENTREGA'&&!regularFreight.pending?N(regularFreight.value):0);
- const split=seasonalSplit(estimatedSeason);
+ const split=seasonalSplit(estimatedSeason,seasonalPricing(parts.seasonal).subtotal,c.depositBase);
  const comboTotal=roundMoney(estimatedSeason+estimatedRegular);
  const cardPayment=/CARTAO|CREDITO|DEBITO/.test(norm(regularPayment));
  const regularInstruction=cardPayment?'Cartão em etapa própria, após liberação. NÃO faça PIX deste valor.':
@@ -2377,7 +2377,7 @@ async function submitOrder(ev){
     const amount=seasonalPricing(cart).subtotal;
     const freight=mode==='ENTREGA'?freightInfo():{pending:false,value:0};
     const total=amount+(freight.pending?0:N(freight.value));
-    const split=seasonalSplit(total);
+    const split=seasonalSplit(total,amount,c?.depositBase);
     const itemLines=cart.map(x=>{
       const p=c?.products?.find(p=>S(p.id)===S(x.produtoId))||cartFindProduct(x.produtoId);
       return '<li>'+esc(N(x.quantidade)+' × '+S(p?.name||p?.nome||x.nome||'Produto'))+' — '+money(N(x.quantidade)*N(p?.price))+'</li>';
@@ -2388,7 +2388,7 @@ async function submitOrder(ev){
         '📅 '+esc(seasonalDateBR(E('date').value))+' · '+esc(mode==='ENTREGA'?'Entrega':'Retirada')+
         (mode==='ENTREGA'?' · horário a combinar':' · '+esc(E('time').value||'Horário a confirmar'))+
         '</div><ul>'+itemLines+'</ul>'+
-        '<p><b>Total estimado: '+money(total)+'</b><br>💚 Sinal (50%): <b>'+money(split.deposit)+'</b><br>📦 Saldo (50%): <b>'+money(split.balance)+'</b></p>'+
+        '<p><b>Total estimado: '+money(total)+'</b><br>💚 Sinal (50%): <b>'+money(split.deposit)+'</b><br>📦 Saldo restante: <b>'+money(split.balance)+'</b></p>'+
         (freight.pending?'<p><b>Frete ainda será cotado.</b> Não pague um valor adicional sem a confirmação do Caseirinho.</p>':'')+
         '<div class="cx-note"><b>Condições importantes</b><p>O pedido fica reservado após a confirmação efetiva do sinal. Não é necessário pagar 100% agora. O saldo deve ser quitado na retirada ou antes do envio para entrega, conforme combinado.</p>'+
         '<p>Por ser uma produção artesanal agendada, pedimos cancelamentos com antecedência. Antes de iniciar a produção, avaliamos o reembolso conforme a situação; após a compra de insumos ou início do preparo, custos comprovados poderão ser considerados nos limites da lei. O direito legal de arrependimento em compras a distância permanece preservado. Problemas causados pelo Caseirinho dão direito às soluções previstas na legislação.</p>'+
