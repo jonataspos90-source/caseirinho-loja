@@ -51,6 +51,31 @@ function legacyStatus(raw,now){
  return structuredStatus({dias:DAY.map((_,dia)=>({dia,ativo:days.includes(dia),
  periodos:days.includes(dia)?[{inicio:times[0],fim:times[1]}]:[]})),excecoes:[]},now);
 }
+// Agenda única para o banner e para a seleção de retirada. Horário de São Paulo.
+function getSlots(store,date,now=new Date()){
+ const clock=local(now);
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(s(date))||date<clock.date)return [];
+ let schedule=store?.horariosSemana;
+ if(!Array.isArray(schedule?.dias)||schedule.dias.length!==7){
+  const raw=s(store?.horarioFuncionamento);
+  const times=[...raw.matchAll(/([01]?\d|2[0-3]):([0-5]\d)/g)].map(m=>m[1].padStart(2,'0')+':'+m[2]);
+  const v=raw.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const days=/seg\s*(?:a|ate|-)\s*sex/.test(v)?[1,2,3,4,5]:/seg\s*(?:a|ate|-)\s*sab/.test(v)?[1,2,3,4,5,6]:/todos os dias|diariamente|seg\s*(?:a|ate|-)\s*dom/.test(v)?[0,1,2,3,4,5,6]:null;
+  if(!days||times.length<2||times[0]>=times[1])return null;
+  schedule={dias:DAY.map((_,dia)=>({dia,ativo:days.includes(dia),periodos:[{inicio:times[0],fim:times[1]}]})),excecoes:[]};
+ }
+ const plan=dayPlan(schedule,date);
+ if(!plan.ativo)return [];
+ const hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+ const slots=[];
+ for(const p of plan.periodos||[]){
+  if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(s(p.inicio))||!/^([01]\d|2[0-3]):[0-5]\d$/.test(s(p.fim)))continue;
+  let start=toMin(p.inicio);const end=toMin(p.fim);
+  if(date===clock.date)start=Math.max(start,Math.ceil((clock.minute+1)/15)*15);
+  for(let a=start;a<end;a+=120)slots.push({inicio:hm(a),fim:hm(Math.min(a+120,end))});
+ }
+ return slots.sort((a,b)=>a.inicio.localeCompare(b.inicio));
+}
 function getStatus(store,now=new Date()){
  const structured=structuredStatus(store?.horariosSemana,now);
  return structured||legacyStatus(store?.horarioFuncionamento,now);
@@ -88,7 +113,7 @@ function refresh(store=currentStore){
  if(el.hidden)return;
  document.getElementById('storeHoursHeadline').textContent=paused?
   '⏸️ Loja temporariamente pausada para novos pedidos':
-  '🌙 Atendimento fechado no momento — pedidos continuam abertos!';
+  '🌙 Atendimento fechado agora — você pode deixar seu pedido agendado.';
  document.getElementById('storeHoursSubtext').textContent=paused?
   'Os pedidos estão temporariamente indisponíveis. Consulte nossos horários e acompanhe a reabertura.':
   'Pode escolher seus produtos e finalizar normalmente. Próximo atendimento: '+state.nextOpening+'. A equipe confirmará o pedido e o horário de retirada/entrega quando reabrir.';
@@ -100,5 +125,5 @@ function refresh(store=currentStore){
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>refresh(),{once:true});
 setInterval(()=>{if(!document.hidden)refresh()},60000);
-window.CaseirinhoHoursBanner={version:'9.10.87',getStatus,refresh,structuredStatus,legacyStatus,weeklyText};
+window.CaseirinhoHoursBanner={version:'9.10.87',getStatus,refresh,structuredStatus,legacyStatus,weeklyText,getSlots,local};
 })();
