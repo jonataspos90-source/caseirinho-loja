@@ -1293,6 +1293,7 @@ async function loadCatalog(silent=false){
 
 function showProduct(id){
   const p=A(catalog.produtos).find(x=>S(x.id)===S(id));if(!p)return;
+  window.CaseirinhoStoreAnalytics127?.send('PRODUCT_VIEWED',{productId:String(p.id)});
   selectedProduct=p;selectedGradeId=S(p.gradeId||'');
   const promotionSolo=!!promoApi()?.isFeatured(p,catalog.produtos);
   const vars=promotionSolo?[p]:gradeVariants(p).filter(v=>!promoApi()?.isFeatured(v,catalog.produtos)),grouped=vars.length>1,gm=gradeMeta(p);
@@ -1352,7 +1353,7 @@ async function quickAdd(id,qty){
     precoUnitario:N(p.preco),
     imagem:images(p)[0]||''
   });
-  renderCart();toast('Produto adicionado ao carrinho.');
+  renderCart();window.CaseirinhoStoreAnalytics127?.send('ADD_TO_CART',{productId:String(p.id),quantity:add});toast('Produto adicionado ao carrinho.');
 }
 function isUnitPancake(p){return ['ms6hq90ye0n9h','ms6hpvuyudq1e','ms6hqp02zr3ii'].includes(String(p?.id));}
 function pancakeModalSauce(p){
@@ -2229,6 +2230,7 @@ async function submitMixedOrder(ev){
   removeLocal(MIXED_PENDING_KEY);removeLocal(PENDING_ORDER_KEY);removeLocal(SEASON_KEY);
   seasonalCampaignId='';cart=[];renderCart();
   const sr=pending.seasonResult,rr=pending.regularResult;
+  for(const o of [sr,rr])if(o?.id)window.CaseirinhoStoreAnalytics127?.send('ORDER_COMPLETED',{orderId:String(o.id)});
   // Resultados e pagamentos vieram do servidor. Não deixe o carrinho vazio atrás do aviso.
   E('checkoutResult').innerHTML='';
   let receiptOpened=false;
@@ -2479,6 +2481,7 @@ async function submitOrder(ev){
     }
     cart=[];
     renderCart();
+    if(saved?.id)window.CaseirinhoStoreAnalytics127?.send('ORDER_COMPLETED',{orderId:String(saved.id)});
     // O recibo deve aparecer como popup separado; não permaneça no formulário do carrinho vazio.
     try{
       const receiptNode=E('checkoutResult')?.querySelector('.result:not(.err)');
@@ -2785,6 +2788,7 @@ function wire(){
   E('number').oninput=renderCart;
   E('date').onchange=()=>{if(!allowedDate(E('date').value,E('mode').value)){toast('Escolha um dos dias disponíveis.');updateDateMin()}else syncPickupSlots(modeChangedValue())};
   E('checkout').onsubmit=submitOrder;
+  E('checkout').addEventListener('focusin',()=>{if(!cart.length)return;const visit=window.CaseirinhoStoreAnalytics127?.visit();if(!visit)return;const key='caseirinho_checkout_started_'+visit;if(sessionStorage.getItem(key))return;sessionStorage.setItem(key,'1');window.CaseirinhoStoreAnalytics127?.send('CHECKOUT_STARTED');});
   E('navOrders').onclick=showOrders;E('navStore').onclick=showStore;E('navReviews').onclick=showReviews;
   E('navWhats').onclick=()=>whatsapp();
   E('whatsHero').onclick=promoWhatsapp;
