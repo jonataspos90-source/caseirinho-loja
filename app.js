@@ -1471,9 +1471,10 @@ function renderCart(){
 
   const sub=roundMoney(promoTotals.subtotal);
   const freight=freightInfo();
-  E('subtotal').textContent=money(sub);
-  E('shipping').textContent=E('mode')?.value==='ENTREGA'?(freight.pending?'A cotar':money(freight.value)):money(0);
-  E('grandTotal').textContent=freight.pending?money(sub)+' + frete':money(roundMoney(sub+freight.value));
+  const subtotalText=money(sub),shippingText=E('mode')?.value==='ENTREGA'?(freight.pending?'A cotar':money(freight.value)):money(0);
+  if(E('subtotal').textContent!==subtotalText)E('subtotal').textContent=subtotalText;
+  if(E('shipping').textContent!==shippingText)E('shipping').textContent=shippingText;
+  window.CaseirinhoCheckoutTotals.refresh();
   // Atualize a discriminação por último: outras camadas também observam o subtotal.
   syncPackPriceRows(promoTotals);
   updateDateMin();syncCardCartControls();

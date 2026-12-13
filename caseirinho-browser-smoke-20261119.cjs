@@ -54,6 +54,24 @@ const catalogue={
   assert.equal(await add.count()>0,true,'Adicionar ao carrinho não encontrado');
   await add.click();
   await page.waitForFunction(()=>Number(document.querySelector('#cartCount')?.textContent||'0')>=1,{timeout:10000});
+  // Regressão: total do adicional não pode oscilar com cashback, cupom ou frete.
+  await page.click('#navCart');
+  await page.waitForSelector('#parmesaoCheck936',{state:'visible'});
+  await page.selectOption('#mode','RETIRADA');
+  const parseBR=v=>Number(v.replace(/[^0-9,]/g,'').replace(',','.'));
+  const base=parseBR(await page.locator('#subtotal').textContent());
+  await page.check('#parmesaoCheck936');
+  await page.waitForFunction(v=>Math.abs(window.CaseirinhoCheckoutTotals.state().total-v)<0.001,base+4);
+  const expected=(base+4).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+  for(let i=0;i<8;i++){
+    await page.waitForTimeout(250);
+    assert.equal((await page.locator('#grandTotal').textContent()).replace(/\s/g,''),expected.replace(/\s/g,''),'Total oscilou com queijo selecionado');
+  }
+  await page.click('#parmesaoRemove936');
+  await page.waitForFunction(v=>Math.abs(window.CaseirinhoCheckoutTotals.state().total-v)<0.001,base);
+  assert.equal(parseBR(await page.locator('#grandTotal').textContent()),base,'Remover queijo não restaurou total');
+  await page.keyboard.press('Escape');
+  if(await page.locator('#cartDrawer').evaluate(el=>el.classList.contains('open')))await page.locator('#cartDrawer .drawer-head button').first().click();
   await page.locator('#caseirinhoHubTabs [data-hub-target="inicio"]').click();
   assert.equal(await page.locator('#caseirinhoShopHub').isVisible(),true,'Não voltou à página inicial');
   catalogDown=true;

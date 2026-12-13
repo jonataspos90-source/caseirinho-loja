@@ -142,14 +142,16 @@ function renderDiscountTotals(){
   if(!row){row=document.createElement('div');row.id='coupon958DiscountRow';row.className='coupon958-discount';row.innerHTML='<span id="coupon958DiscountLabel">🏷️ Cupom</span><b id="coupon958DiscountValue">- R$ 0,00</b>';const grand=totals.querySelector('.grand');totals.insertBefore(row,grand||null)}
   const sub=parseMoney(subtotalEl.textContent),pending=/cot/i.test(shippingEl.textContent||''),ship=parseMoney(shippingEl.textContent);
   const st=readState(),active=stateValidForCheckout();
-  row.hidden=!active;
-  if(!active){grandEl.textContent=pending?money(sub)+' + frete':money(round2(sub+ship));return}
+  if(row.hidden!==!active)row.hidden=!active;
+  if(!active){window.CaseirinhoCheckoutTotals.refresh();return}
   const c=st.code===FIRST_CODE?firstCoupon():(st.coupon||configuredCoupon(st.code));
   const discount=st.code===FIRST_CODE?round2(sub*0.10):couponDiscount(c,sub);
-  if(discount<=0&&N(c?.minSubtotal||c?.pedidoMinimo)>sub){row.hidden=true;grandEl.textContent=pending?money(sub)+' + frete':money(round2(sub+ship));return}
-  document.getElementById('coupon958DiscountLabel').textContent=`🏷️ ${st.code}${isPercent(c)?` (${N(c.value||c.valor)}%)`:''}`;
-  document.getElementById('coupon958DiscountValue').textContent='- '+money(discount);
-  const discounted=round2(Math.max(0,sub-discount));grandEl.textContent=pending?money(discounted)+' + frete':money(round2(discounted+ship));
+  if(discount<=0&&N(c?.minSubtotal||c?.pedidoMinimo)>sub){if(!row.hidden)row.hidden=true;window.CaseirinhoCheckoutTotals.refresh();return}
+  const label=document.getElementById('coupon958DiscountLabel'),value=document.getElementById('coupon958DiscountValue');
+  const labelText=`🏷️ ${st.code}${isPercent(c)?` (${N(c.value||c.valor)}%)`:''}`,discountText='- '+money(discount);
+  if(label.textContent!==labelText)label.textContent=labelText;
+  if(value.textContent!==discountText)value.textContent=discountText;
+  window.CaseirinhoCheckoutTotals.refresh();
 }
 
 function injectStyle(){
@@ -258,7 +260,7 @@ window.fetch=async function(input,opt={}){
 };
 
 function init(){injectStyle();mountCouponBox();mountAssistant();watchPhone();watchTotals();loadCommerceConfig();setTimeout(()=>{const st=readState();if(st?.status==='GENERIC_OK')syncNativeGeneric(st.code).catch(()=>{})},700)}
-window.CaseirinhoCoupon958={sanitizePhone,validPhone,validateCoupon:validateFirstPurchase,validateFirstPurchase,applyGenericCoupon,readState,clearState,loadCommerceConfig};
+window.CaseirinhoCoupon958={sanitizePhone,validPhone,validateCoupon:validateFirstPurchase,validateFirstPurchase,applyGenericCoupon,readState,clearState,loadCommerceConfig,renderDiscountTotals};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
 

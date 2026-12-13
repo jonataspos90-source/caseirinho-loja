@@ -93,11 +93,9 @@ function renderTotals(){
     let row=document.getElementById('cashback960DiscountRow');
     if(!row){row=document.createElement('div');row.id='cashback960DiscountRow';row.innerHTML='<span>💰 Cashback utilizado</span><b id="cashback960DiscountValue">- R$ 0,00</b>';totals.insertBefore(row,totals.querySelector('.grand')||null)}
     const use=effectiveUse(),ship=shipping(),sub=subtotal(),coupon=couponDiscount();
-    row.hidden=use<=0;
-    const value=document.getElementById('cashback960DiscountValue');if(value)value.textContent='- '+money(use);
-    const productsAfter=Math.max(0,sub-coupon-use),total=round2(productsAfter+ship.value);
-    const target=ship.pending?money(productsAfter)+' + frete':money(total);
-    if(grand.textContent!==target)grand.textContent=target;
+    if(row.hidden!==(use<=0))row.hidden=use<=0;
+    const value=document.getElementById('cashback960DiscountValue'),target='- '+money(use);if(value&&value.textContent!==target)value.textContent=target;
+    window.CaseirinhoCheckoutTotals.refresh();
   }finally{rendering=false}
 }
 function renderAll(){mount();renderBox();renderTotals()}

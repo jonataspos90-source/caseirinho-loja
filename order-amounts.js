@@ -85,3 +85,38 @@ function text(o,separator='\n'){return lines(o).map(([label,value])=>label+': '+
 
 root.JohnOrderAmounts={breakdown,lines,text,celebration,promotions};
 })(typeof window!=='undefined'?window:globalThis);
+
+/* Uma única fonte para o total do carrinho; promoções de pack já estão no subtotal. */
+(function(root){'use strict';
+const cents=v=>Math.round((Number(v)||0)*100);
+const money=v=>(Number(v)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+function parse(v){const s=String(v??'').replace(/\s/g,'').replace(/R\$/gi,'').replace(/\./g,'').replace(',','.').replace(/[^0-9.-]/g,'');return Number(s)||0}
+function calculate({products=0,addon=0,discounts=0,freight=0,pending=false,delivery=false}={}){
+ const p=Math.max(0,cents(products)),a=Math.max(0,cents(addon)),d=Math.min(p,Math.max(0,cents(discounts))),f=delivery&&!pending?Math.max(0,cents(freight)):0;
+ const net=Math.max(0,p-d)+a;
+ return {products:p/100,addon:a/100,discounts:d/100,delivery,pending:delivery&&pending,freight:f/100,productsAfter:net/100,total:(net+f)/100};
+}
+function state(doc=root.document){
+ const e=id=>doc?.getElementById(id);
+ const products=parse(e('subtotal')?.textContent);
+ const addon=root.CaseirinhoParmesaoUpsell936?.amount?.()||0;
+ const shippingText=String(e('shipping')?.textContent||'').trim();
+ const delivery=String(e('mode')?.value||'').toUpperCase()==='ENTREGA';
+ const pending=delivery&&(/cot|confirm|calcul|pend/i.test(shippingText)||!/[0-9]/.test(shippingText));
+ const rows=Array.from(doc?.querySelector('.totals')?.children||[]);
+ const discounts=rows.reduce((sum,row)=>{
+   if(row.hidden||['packDiscountLine','originalProductsLine','parmesaoTotalRow'].includes(row.id)||row.dataset?.discountIncluded==='true'||row.classList?.contains('grand'))return sum;
+   const raw=String(row.querySelector?.('b')?.textContent||'').trim();
+   if(!['coupon958DiscountRow','cashback960DiscountRow'].includes(row.id)&&!/^\s*[-−]/.test(raw))return sum;
+   return sum+Math.abs(parse(raw.replace('−','-')));
+ },0);
+ return {...calculate({products,addon,discounts,freight:parse(shippingText),pending,delivery}),shippingText};
+}
+function refresh(doc=root.document){
+ const result=state(doc),grand=doc?.getElementById('grandTotal');
+ const value=result.pending?money(result.productsAfter)+' + frete':money(result.total);
+ if(grand&&grand.textContent!==value)grand.textContent=value;
+ return result;
+}
+root.CaseirinhoCheckoutTotals={calculate,state,refresh};
+})(typeof window!=='undefined'?window:globalThis);
