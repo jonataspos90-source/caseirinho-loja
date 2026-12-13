@@ -79,7 +79,7 @@ async function applyGenericCoupon(code){
 
 function keepCouponListPrivate(){
   const note=document.getElementById('coupon958Note');if(!note)return;
-  const privateText='Digite o código do seu cupom. A validade e as regras serão conferidas automaticamente.';
+  const privateText='CASEIRINHO10: 10% OFF válido apenas na primeira compra, identificado pelo WhatsApp. Já é cliente? Confira o Clube de Ofertas. Outros cupons serão validados automaticamente.';
   const apply=()=>{if(note.textContent!==privateText)note.textContent=privateText};apply();
   new MutationObserver(apply).observe(note,{childList:true,characterData:true,subtree:true});
 }
