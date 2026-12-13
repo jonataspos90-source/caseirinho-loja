@@ -155,8 +155,9 @@ function setSelected(card,id,p,vars,meta){
   const price=card.querySelector('.price');if(price)price.innerHTML=priceMarkup(selectedProduct);
   const selected=card.querySelector('.card-selected-choice');if(selected)selected.textContent='Selecionado: '+optionLabel(selectedProduct,p,vars,meta);
   const add=card.querySelector('.card-add-selected');
-  if(add){add.dataset.productId=S(id);add.disabled=!canBuy(selectedProduct)||catalog().loja?.ativo===false;add.textContent=add.disabled?'Indisponível':'+ Adicionar ao carrinho'}
+  if(add){add.dataset.productId=S(id);add.disabled=!canBuy(selectedProduct)||catalog().loja?.ativo===false;add.textContent=add.disabled?'Indisponível':'Adicionar'}
   const src=images(selectedProduct)[0],img=card.querySelector('.product-pic img');if(src&&img)img.src=src;
+  window.CaseirinhoSyncCardCartControls?.();
 }
 function addSelectedThroughExistingFlow(card,id){
   const trigger=card.querySelector('.view-btn[data-view]')||card.querySelector('.product-pic[data-view]');
@@ -179,7 +180,7 @@ function enhanceCard(card){
     const body=card.querySelector('.product-body'),actions=card.querySelector('.actions');
     if(!body||!actions){card.dataset.cardUi950='done';return true}
     const title=body.querySelector('h3');if(title&&vars.length>1)title.textContent=clean(p.gradeNome||p.nome)||title.textContent;
-    if(vars.length===1){const existingAdd=actions.querySelector('.add-btn');if(existingAdd&&existingAdd.textContent.trim()==='+ Carrinho')existingAdd.textContent='+ Adicionar ao carrinho';card.dataset.cardUi950='done';return true}
+    if(vars.length===1){const existingAdd=actions.querySelector('.add-btn');if(existingAdd&&!existingAdd.disabled)existingAdd.textContent='Adicionar';card.dataset.cardUi950='done';return true}
     const meta=gradeMeta(p,vars);
     body.querySelector('.variant-summary')?.remove();
     body.querySelector('.card-grade-panel')?.remove();
@@ -198,12 +199,13 @@ function enhanceCard(card){
     panel.append(heading,options);
     const selected=document.createElement('div');selected.className='card-selected-choice';selected.textContent='Nenhuma opção selecionada';panel.appendChild(selected);
     const availability=body.querySelector('.availability');if(availability)availability.before(panel);else actions.before(panel);
-    actions.querySelector('.card-add-selected')?.remove();
+    actions.querySelectorAll('.add-btn,.caseirinho-card-quantity').forEach(el=>el.remove());
     const add=document.createElement('button');add.type='button';add.className='add-btn card-add-selected';add.disabled=true;add.textContent='Escolha uma opção';
     add.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const selectedId=card.dataset.selectedProductId;if(selectedId)addSelectedThroughExistingFlow(card,selectedId)});
     actions.appendChild(add);
     const view=actions.querySelector('.view-btn');if(view)view.textContent='Ver detalhes / fotos';
     resetCardSelection(card,p,vars,meta);
+    window.CaseirinhoSyncCardCartControls?.();
     card.dataset.cardUi950='done';
     return true;
   }catch(err){console.warn('[Caseirinho cards 9.5.0]',err);delete card.dataset.cardUi950;return false}
