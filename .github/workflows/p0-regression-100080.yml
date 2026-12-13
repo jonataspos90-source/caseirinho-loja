@@ -1,0 +1,21 @@
+name: Testes P0 Caseirinho
+on:
+  push:
+    branches: [melhorias-p0-pedido-100080, melhorias-p1-pedido-100080, melhorias-p2-pedido-100080]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  p0:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Sintaxe JS
+        run: |
+          for file in app.js store-hours-banner-v9-10-87.js product-cards-mobile-v9-5-0.js payment-proof-whatsapp-v9-10-83.js payment-receipt-modal-v9-10-84.js pix-payment-v9-3-7.js service-worker.js caseirinho-coupon-assistant-v9-5-8.js caseirinho-john-coupon-v9-5-9.js caseirinho-cashback-v9-6-0.js checkout-parmesao-v9-3-6.js checkout-progress-100080.js; do node --check "$file"; done
+      - name: Testes de regressão
+        run: node --test tests/p0-pedido-100080.test.cjs

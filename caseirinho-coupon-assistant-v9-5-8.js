@@ -88,7 +88,7 @@ function clearState(reason='',clearNative=true){
 
 function exactMessage(status,phone){
   if(status==='PRIMEIRA_COMPRA_OK')return 'Perfeito! Cupom CASEIRINHO10 aplicado com sucesso. Você ganhou 10% de desconto no seu primeiro pedido!';
-  if(status==='CLIENTE_JA_USOU')return `O número ${formatPhone(phone)} já possui pedido anterior. O CASEIRINHO10 é exclusivo para a primeira compra.`;
+  if(status==='CLIENTE_JA_USOU')return `O número ${formatPhone(phone)} já possui pedido anterior. O CASEIRINHO10 oferece 10% OFF somente na primeira compra. Conheça o Clube de Ofertas para aproveitar outros benefícios!`;
   if(status==='CUPOM_EXPIRADO')return 'A promoção do cupom CASEIRINHO10 já foi encerrada.';
   if(status==='WHATSAPP_INVALIDO')return 'Informe um WhatsApp válido com DDD para validar o cupom.';
   return 'Não foi possível validar este cupom. Confira o código e tente novamente.';
@@ -102,6 +102,7 @@ async function validateFirstPurchase(phoneValue,{fromChat=false}={}){
     const r=await rawFetch(API+'/api/v1/cupons/validar?_t='+Date.now(),{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','Cache-Control':'no-cache'},body:JSON.stringify({cupom:FIRST_CODE,whatsapp:phone,storeSlug:STORE})});
     let data={};try{data=await r.json()}catch(_){}
     if(!r.ok)throw new Error(data.error||'Falha ao validar cupom.');
+    if(currentPhone()!==phone||normalizeCode(document.getElementById('coupon958Code')?.value)!==FIRST_CODE)return null;
     const msg=exactMessage(data.status,phone);
     if(data.status==='PRIMEIRA_COMPRA_OK'){
       await clearNativeCouponSelection();
@@ -175,9 +176,10 @@ function injectStyle(){
 function mountCouponBox(){
   if(document.getElementById('coupon958Box'))return;
   const checkout=document.getElementById('checkout'),delivery=document.getElementById('deliveryBox');if(!checkout)return;
-  const box=document.createElement('div');box.id='coupon958Box';box.className='coupon958-box';box.innerHTML=`<div class="coupon958-title">🏷️ Tem cupom de desconto?</div><div id="coupon958Note" class="coupon958-note">Carregando cupons ativos...</div><div class="coupon958-row"><input id="coupon958Code" autocomplete="off" placeholder="Digite seu cupom" aria-label="Cupom de desconto"><button class="soft" id="coupon958Apply" type="button">Aplicar</button></div><div id="coupon958Status" class="coupon958-status"></div>`;
+  const box=document.createElement('div');box.id='coupon958Box';box.className='coupon958-box';box.innerHTML=`<div class="coupon958-title">🏷️ Tem cupom de desconto?</div><div id="coupon958Note" class="coupon958-note">Carregando cupons ativos...</div><div class="coupon958-row"><input id="coupon958Code" autocomplete="off" placeholder="Digite seu cupom" aria-label="Cupom de desconto"><button class="soft" id="coupon958Apply" type="button">Aplicar</button></div><div id="coupon958Status" class="coupon958-status" role="status" aria-live="polite" style="white-space:normal;overflow-wrap:anywhere;max-height:none;overflow:visible;display:block;-webkit-line-clamp:unset"></div>`;
   checkout.insertBefore(box,delivery||checkout.firstChild);
   const input=document.getElementById('coupon958Code');document.getElementById('coupon958Apply').onclick=()=>applyTypedCoupon();
+  input.addEventListener('blur',e=>{const code=normalizeCode(input.value);if(!code||validating||e.relatedTarget?.id==='coupon958Apply'||(readState()?.code===code&&stateValidForCheckout()))return;if(code===FIRST_CODE&&!validPhone(currentPhone())){setStatus('Informe seu WhatsApp com DDD para validar os 10% da primeira compra.','warn');return}document.getElementById('coupon958Apply')?.click()});
   input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();applyTypedCoupon()}});
   input.addEventListener('input',()=>{input.value=input.value.toUpperCase();const st=readState();if(st&&normalizeCode(input.value)!==normalizeCode(st.code))clearState('Cupom removido.',true)});
   const st=readState();if(st?.code){input.value=st.code;if(stateValidForCheckout())setStatus(st.code===FIRST_CODE?exactMessage('PRIMEIRA_COMPRA_OK',st.phone):`Cupom ${st.code} aplicado.`,'ok')}
@@ -235,7 +237,7 @@ function protectHeroActions(){
   const onMq=()=>{if(!mq.matches)document.body.classList.remove('caseirinho-hero-actions-visible')};
   if(mq.addEventListener)mq.addEventListener('change',onMq);else if(mq.addListener)mq.addListener(onMq);
 }
-function watchPhone(){const p=document.getElementById('cPhone');if(!p)return;p.addEventListener('input',()=>{const st=readState();if(st?.code===FIRST_CODE&&sanitizePhone(p.value)!==st.phone)clearState('WhatsApp alterado. Valide o CASEIRINHO10 novamente.',true);scheduleTotals()})}
+function watchPhone(){const p=document.getElementById('cPhone');if(!p)return;p.addEventListener('blur',()=>{if(normalizeCode(document.getElementById('coupon958Code')?.value)===FIRST_CODE&&validPhone(currentPhone())&&!stateValidForCheckout()&&!validating)validateFirstPurchase(currentPhone())});p.addEventListener('input',()=>{const st=readState();if(st?.code===FIRST_CODE&&sanitizePhone(p.value)!==st.phone)clearState('WhatsApp alterado. Valide o CASEIRINHO10 novamente.',true);scheduleTotals()})}
 function watchTotals(){const sub=document.getElementById('subtotal'),ship=document.getElementById('shipping');if(!sub||!ship)return;const observer=new MutationObserver(scheduleTotals);observer.observe(sub,{childList:true,characterData:true,subtree:true});observer.observe(ship,{childList:true,characterData:true,subtree:true});scheduleTotals()}
 
 window.fetch=async function(input,opt={}){

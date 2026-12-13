@@ -108,10 +108,10 @@ function checkoutPix(){
   notice.replaceChildren();
   const heading=document.createElement('b');heading.textContent='💠 PIX CASEIRINHO · '+(selected==='PIX_SINAL_50_MANUAL'?'SINAL DE 50%':'IDENTIFICAÇÃO DO RECEBEDOR');
   const body=document.createElement('p');
-  body.textContent=isManual?'Use o CNPJ abaixo como chave PIX, seguindo os valores e a liberação do seu pedido.':'Use o código PIX gerado pelo ambiente seguro de pagamento; o CNPJ abaixo identifica o Caseirinho.';
-  const line=selected==='PIX_SINAL_50_MANUAL'?document.createTextNode('Escolha o valor e gere o Pix Copia e Cola após o aceite do pedido.'):cnpjLine({manual:isManual});
+  body.textContent='Pedido recebido — aguarde a análise da loja. O Pix será liberado em Meus pedidos após o aceite.';
+  const line=document.createTextNode('Não pague antes da liberação.');
   const help=document.createElement('small');
-  help.textContent='Pagou? Envie o comprovante pelo WhatsApp para conferência. A produção só começa após confirmação do recebimento.';
+  help.textContent='Após o aceite, gere o Pix e envie o comprovante para conferência da loja.';
   notice.append(heading,body,line,help);
  }
 }
@@ -126,7 +126,7 @@ function successResult(){
  const selected=S($('payment')?.value);
  if(isOnlinePix(selected)||result.querySelector('#mpPayNow')?.textContent.includes('Pix Copia e Cola'))return;
  const pix=isPix(selected)||seasonal;
- result.appendChild(proofBanner({codes,seasonal,pix,online:isOnlinePix(selected)}));
+ const pending=document.createElement('div');pending.className='caseirinho-proof-notice';pending.textContent='Pedido recebido — aguardando análise da loja. Acompanhe em Meus pedidos; não pague antes do aceite.';result.appendChild(pending);
  const banner=result.querySelector('.caseirinho-proof-notice');
  if(banner&&!result.dataset.caseirinhoProofScrolled){
   result.dataset.caseirinhoProofScrolled='1';
@@ -138,7 +138,7 @@ function orderCards(){
  for(const card of root.querySelectorAll('.order-card')){
   if(card.querySelector('.caseirinho-proof-notice'))continue;
   const status=norm(card.querySelector('.status-badge')?.textContent);
-  if(/CANCELADO|REJEITADO|ENTREGUE|RETIRADO|CONCLUIDO|FINALIZADO/.test(status))continue;
+  if(card.dataset.paymentStage!=='accepted')continue;
   const line=[...card.querySelectorAll('.cx-note')].find(el=>/forma de pagamento:/i.test(S(el.textContent)));
   const pix=isPix(line?.textContent);
   if(!pix||isOnlinePix(line?.textContent))continue;

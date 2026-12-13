@@ -66,6 +66,7 @@ function syncMainTotal(){
   if(box)box.style.display=has?'block':'none';
   if(!has&&check?.checked){check.checked=false;selected=false}
   if(row)row.style.display=selected&&has?'flex':'none';
+  if(E('parmesaoRemove936'))E('parmesaoRemove936').hidden=!(selected&&has);
   const st=totalState(),grand=E('grandTotal');
   if(grand&&(st.products>0||has)){
     const value=st.pending?money(st.productsAfter)+' + frete':money(st.total);
@@ -117,11 +118,12 @@ function install(){
     <div class="parmesao-upsell-head">
       <div class="parmesao-upsell-icon">🧀</div>
       <div class="parmesao-upsell-copy"><b>Quer deixar sua massa ainda mais saborosa?</b><span>Adicione ${PRODUCT_NAME} ao seu pedido.</span></div>
-      <div class="parmesao-upsell-price">+ ${money(PRICE)}</div>
+      <div class="parmesao-upsell-price">+ ${money(PRICE)}<small style="display:block;font-size:11px">por unidade</small></div>
     </div>
     <label class="parmesao-upsell-choice"><input id="parmesaoCheck936" type="checkbox"><span>Sim, adicionar queijo ao meu pedido</span></label>
-    <div class="parmesao-upsell-note">Opcional · 1 unidade por pedido.</div>`;
-  submit.insertAdjacentElement('beforebegin',box);
+    <div class="parmesao-upsell-note">Opcional · 1 unidade por pedido.</div><button type="button" class="soft" id="parmesaoRemove936" hidden>Remover queijo</button>`;
+  (document.querySelector('.totals')||submit).insertAdjacentElement('beforebegin',box);
+  E('parmesaoRemove936').onclick=()=>{E('parmesaoCheck936').checked=false;E('parmesaoCheck936').dispatchEvent(new Event('change',{bubbles:true}))};
 
   const totals=document.querySelector('.totals'),grand=totals?.querySelector('.grand');
   if(totals&&grand&&!E('parmesaoTotalRow')){

@@ -78,6 +78,7 @@ function renderBox(){
     if(expired(st))setStatus('A reserva expirou. Consulte o saldo novamente para utilizar cashback.','warn');
     return;
   }
+  if(st.declined){balance.textContent='Cashback não será usado nesta compra. Seu saldo continua disponível para outra compra.';actions.innerHTML='<button type="button" class="cashback960-use" id="cashback960Reconsider">Usar cashback nesta compra</button>';document.getElementById('cashback960Reconsider').onclick=()=>{saveState({...st,declined:false});setStatus('Escolha se deseja utilizar seu saldo.','')};return}
   balance.innerHTML=`Você possui <b>${money(st.available)}</b> de cashback disponível.<br>Deseja utilizar nesta compra?`;
   actions.innerHTML='<button type="button" class="cashback960-use" id="cashback960Use">Usar cashback</button><button type="button" class="cashback960-skip" id="cashback960Skip">Agora não</button>';
   document.getElementById('cashback960Use').onclick=reserveCashback;
@@ -111,7 +112,7 @@ async function queryBalance(force=false){
     const old=readState();
     if(old&&activeReservation(old)&&old.phone===c.phone){renderAll();return}
     if(!data.enabled){removeState();return}
-    saveState({enabled:true,phone:c.phone,cpf:c.cpf,available:N(data.available),balance:N(data.balance),reserved:N(data.reserved),percentage:N(data.percentage),maxRedemptionPercent:N(data.maxRedemptionPercent)||100,status:'BALANCE',checkedAt:new Date().toISOString()});
+    saveState({enabled:true,phone:c.phone,cpf:c.cpf,available:N(data.available),balance:N(data.balance),reserved:N(data.reserved),percentage:N(data.percentage),maxRedemptionPercent:N(data.maxRedemptionPercent)||100,status:'BALANCE',declined:old?.phone===c.phone&&old?.cpf===c.cpf&&old?.declined===true,checkedAt:new Date().toISOString()});
     setStatus(N(data.available)>0?'Saldo confirmado pelo ERP.':'Você ainda não possui cashback disponível.','ok');
   }catch(e){
     console.warn('[CASHBACK 9.6.0] saldo indisponível',e);removeState();mount();
@@ -177,7 +178,7 @@ window.fetch=async function(input,opt={}){
   const orderPath=new RegExp('/api/v1/public/store/'+STORE.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'/orders/?$','i');
   const cashback=method==='POST'&&orderPath.test(url.pathname)?stateForOrder():null;
   const response=await previousFetch(input,opt);
-  if(!cashback||!response.ok)return response;
+  if(!cashback||!response.ok){if(response.ok&&method==='POST'&&orderPath.test(url.pathname)){const st=readState();if(st?.declined)saveState({...st,declined:false})}return response;}
   try{
     const created=await response.clone().json();if(!created?.id||!created?.publicToken)return response;
     const r=await previousFetch(API+'/api/v1/public/store/'+encodeURIComponent(STORE)+'/orders/'+encodeURIComponent(created.id)+'/cashback/confirm?_t='+Date.now(),{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','Cache-Control':'no-cache'},body:JSON.stringify({token:created.publicToken,reservationId:cashback.reservationId})});
