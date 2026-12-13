@@ -1608,7 +1608,11 @@ function updateDateMin(){
   const nextDate=new Date(next+'T12:00:00Z');
   const nextLabel=new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC',weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'}).format(nextDate);
   syncRegularDate(min,mode);
-  E('deliveryDays').innerHTML=`<b>Dias disponíveis para ${mode==='ENTREGA'?'entrega':'retirada'}:</b> ${serviceDays(mode).map(x=>labels[x]).join(', ')}.<br><b>Próxima data disponível:</b> ${E('date').value?esc(new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC',weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(E('date').value+'T12:00:00Z'))):'Consulte a loja'}.<br><b>Horários de funcionamento</b>${window.CaseirinhoHoursBanner?.weeklyText?.(catalog.loja)||''}`;
+  const configuredDays=serviceDays(mode);
+  const weekly=catalog.loja?.horariosSemana?.dias;
+  const shownDays=mode==='RETIRADA'&&Array.isArray(weekly)&&weekly.length===7?configuredDays.filter(d=>weekly.some(p=>Number(p.dia)===d&&p.ativo&&(p.periodos||[]).length)):configuredDays;
+  const firstDate=regularDateOptions(min,mode)[0];
+  E('deliveryDays').innerHTML=`<b>Dias habituais para ${mode==='ENTREGA'?'entrega':'retirada'}:</b> ${shownDays.map(x=>labels[x]).join(', ')||'Consulte a loja'}.<br><b>Próxima data disponível:</b> ${firstDate?esc(new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC',weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(firstDate+'T12:00:00Z'))):'Consulte a loja'}.<br><b>Horários de funcionamento</b>${window.CaseirinhoHoursBanner?.weeklyText?.(catalog.loja)||''}`;
 }
 
 // Política informativa de pedidos após o expediente (fuso da loja: São Paulo).
@@ -1981,6 +1985,21 @@ function bindCustomerExperienceActions(root=document){
 }
 function seenNotices(){return readJson(CUSTOMER_NOTICE_KEY,{})}
 function markNotice(key){const x=seenNotices();x[key]=new Date().toISOString();writeJson(CUSTOMER_NOTICE_KEY,x)}
+const acceptedNoticesThisSession=new Set();
+function claimAcceptanceNotice(before,after){
+  const id=S(after?.id).trim(),code=S(after?.codigo||after?.code).trim();
+  if(!id||norm(after?.status)!=='ACEITO')return false;
+  const prefix=id+':accepted:',keys=[prefix+'once'];
+  if(code)keys.push('accepted:order-code:'+code);
+  const saved=seenNotices(),old=norm(before?.status);
+  const already=keys.some(k=>saved[k]||acceptedNoticesThisSession.has(k))||
+    Object.keys(saved).some(k=>k.startsWith(prefix));
+  // Importação do histórico não é um novo aceite. Nunca repetir um aceite conhecido.
+  const shouldShow=!already&&!!old&&old!=='ACEITO';
+  for(const k of keys){acceptedNoticesThisSession.add(k);if(!saved[k])saved[k]=new Date().toISOString();}
+  writeJson(CUSTOMER_NOTICE_KEY,saved);
+  return shouldShow;
+}
 // A mensagem histórica de aceite não é motivo de cancelamento/rejeição.
 function customerOrderMessage(order){
   const status=norm(order?.status),message=S(order?.mensagemCliente).trim();
@@ -2067,9 +2086,7 @@ async function notifyOrderChange(before,after){
       html:'<div class="cx-note">'+esc(after.mensagemCliente||'A loja confirmou a disponibilidade da sua encomenda. Confira os detalhes do pedido.')+'</div>'});
     return;
   }
-  const acceptKey=`${after.id}:accepted:${after.aceitoEm||after.updatedAt}`;
-  if(st==='ACEITO'&&old!=='ACEITO'&&!seen[acceptKey]){
-    markNotice(acceptKey);
+  if(st==='ACEITO'&&claimAcceptanceNotice(before,after)){
     await customerDialog({title:'Seu pedido foi aceito!',icon:'🎉',
       html:`<p>Pedido <b>${esc(after.codigo||after.id)}</b> confirmado pela loja.</p>${pixCard(after.pix,after)}${norm(after.modalidade)==='ENTREGA'?`<div class="cx-note">Horário de entrega: <b>${esc(orderTimeText(after))}</b></div>`:''}`});
     bindCustomerExperienceActions(customerModal());return;
