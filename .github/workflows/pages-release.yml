@@ -1,0 +1,68 @@
+name: Publicação GitHub Pages - diagnóstico e rebuild
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pages-release.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.info.outputs.mode }}
+    steps:
+      - id: info
+        name: Conferir configuração Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh api "repos/$GITHUB_REPOSITORY/pages" --jq '{html_url, status, build_type, source}' > /tmp/pages.json
+          cat /tmp/pages.json
+          mode=$(jq -r '.build_type // "legacy"' /tmp/pages.json)
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          if [ "$mode" = legacy ]; then
+            branch=$(jq -r '.source.branch' /tmp/pages.json)
+            path=$(jq -r '.source.path' /tmp/pages.json)
+            if [ "$branch" != main ] || [ "$path" != / ]; then
+              echo "::error::Pages não aponta para main na raiz: $branch $path"
+              exit 1
+            fi
+            gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq '{status, url}'
+          fi
+      - name: Versão pública atual
+        if: always()
+        run: |
+          curl -L -sS --max-time 15 -w '\nHTTP %{http_code}\n' "https://jonataspos90-source.github.io/caseirinho-loja/?diagnostico=${GITHUB_RUN_ID}" -o /tmp/live.html || true
+          grep -E 'caseirinho-release|<title>|checkout-progress-100080.js|order-amounts.js' /tmp/live.html | cut -c1-240 | head -10 || true
+  deploy:
+    needs: inspect
+    if: needs.inspect.outputs.mode == 'workflow'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - name: Preparar somente arquivos públicos
+        run: |
+          mkdir -p /tmp/site
+          for file in *.js *.css *.webmanifest; do
+            case "$file" in static-server.js|*.test.js) continue;; esac
+            cp "$file" /tmp/site/
+          done
+          for file in index.html privacidade.html exclusao-de-dados.html; do
+            if [ -f "$file" ]; then cp "$file" /tmp/site/; fi
+          done
+          for dir in assets icons; do if [ -d "$dir" ]; then cp -R "$dir" /tmp/site/; fi; done
+          if [ -f CNAME ]; then cp CNAME /tmp/site/; fi
+          touch /tmp/site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: /tmp/site
+      - uses: actions/deploy-pages@v4
+        id: deployment
