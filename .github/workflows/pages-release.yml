@@ -2,7 +2,7 @@ name: Publicação GitHub Pages - diagnóstico e rebuild
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/pages-release.yml']
+    paths: ['.github/workflows/pages-release.yml', 'index.html', 'service-worker.js']
   workflow_dispatch:
 permissions:
   contents: read

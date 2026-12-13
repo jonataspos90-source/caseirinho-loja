@@ -18,7 +18,7 @@ jobs:
           base='https://jonataspos90-source.github.io/caseirinho-loja'
           version=$(sed -n 's/.*name="caseirinho-release" content="\([^"]*\)".*/\1/p' index.html)
           test -n "$version"
-          for i in 1 2 3; do
+          for i in $(seq 1 15); do
             if curl --fail --silent --show-error --max-time 12 -H 'Cache-Control: no-cache' "$base/?release=$version-$i" -o /tmp/live.html && grep -F "name=\"caseirinho-release\" content=\"$version\"" /tmp/live.html; then
               curl --fail --silent --show-error --max-time 12 "$base/order-amounts.js?release=$version" -o /tmp/live-totals.js
               curl --fail --silent --show-error --max-time 12 "$base/checkout-progress-100080.js?release=$version" -o /tmp/live-progress.js
@@ -29,7 +29,7 @@ jobs:
               echo "PUBLICADO: $version, scripts de checkout e service worker conferidos byte a byte"
               exit 0
             fi
-            sleep 8
+            sleep 10
           done
           echo "::error::Não foi possível confirmar a versão publicada do GitHub Pages"
           exit 1

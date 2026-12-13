@@ -70,11 +70,11 @@ const catalogue={
   assert.equal(base,31.97);
   assert.equal(parseBR(await page.locator('#grandTotal').textContent()),35.97);
   assert.equal(parseBR(await page.locator('#checkoutTotal100080').textContent()),35.97);
-  const activeStep=step=>page.waitForSelector('#checkoutProgress100080 [data-step="'+step+'"][aria-current="step"]');
+  const activeStep=async step=>{try{await page.waitForSelector('#checkoutProgress100080 [data-step="'+step+'"][aria-current="step"]',{timeout:7000})}catch(e){console.log('STEP DEBUG',await page.evaluate(()=>{const p=document.querySelector('#cartDrawer .drawer-panel'),b=document.getElementById('checkoutProgress100080');return {scroll:p.scrollTop,height:p.clientHeight,max:p.scrollHeight,bar:b.getBoundingClientRect().toJSON(),panel:p.getBoundingClientRect().toJSON(),data:document.querySelector('#checkout h3').getBoundingClientRect().toJSON(),payment:document.getElementById('payment').getBoundingClientRect().toJSON(),active:b.querySelector('[aria-current=step]')?.dataset.step}}));throw e}};
   // Navegação por rolagem sem tocar nos campos ou nos botões das etapas.
   const scrollToStep=async selector=>page.evaluate(sel=>{
     const panel=document.querySelector('#cartDrawer .drawer-panel'),bar=document.getElementById('checkoutProgress100080'),el=document.querySelector(sel);
-    panel.scrollTop+=el.getBoundingClientRect().top-bar.getBoundingClientRect().bottom+12;
+    panel.scrollTop+=el.getBoundingClientRect().top-panel.getBoundingClientRect().top-bar.offsetHeight-12;
   },selector);
   await scrollToStep('#checkout h3');await activeStep(1);
   await scrollToStep('#payment');await activeStep(2);
