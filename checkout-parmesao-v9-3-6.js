@@ -19,6 +19,9 @@ let selected=false;
 let installed=false;
 let updating=false;
 let observer=null;
+let syncTimer=null;
+function display(el,value){if(el&&el.style.display!==value)el.style.display=value}
+function text(el,value){if(el&&el.textContent!==value)el.textContent=value}
 
 function parseMoney(v){
   const s=S(v).replace(/\s/g,'').replace(/R\$/gi,'').replace(/\./g,'').replace(',','.').replace(/[^0-9.-]/g,'');
@@ -63,10 +66,10 @@ function style(){
 }
 function syncMainTotal(){
   const has=cartHasItems(),box=E('parmesaoUpsell936'),row=E('parmesaoTotalRow'),check=E('parmesaoCheck936');
-  if(box)box.style.display=has?'block':'none';
+  display(box,has?'block':'none');
   if(!has&&check?.checked){check.checked=false;selected=false}
-  if(row)row.style.display=selected&&has?'flex':'none';
-  if(E('parmesaoRemove936'))E('parmesaoRemove936').hidden=!(selected&&has);
+  display(row,selected&&has?'flex':'none');
+  const remove=E('parmesaoRemove936'),hide=!(selected&&has);if(remove&&remove.hidden!==hide)remove.hidden=hide;
   const st=totalState(),grand=E('grandTotal');
   if(grand&&(st.products>0||has)){
     const value=st.pending?money(st.productsAfter)+' + frete':money(st.total);
@@ -78,16 +81,16 @@ function patchDeliveryConfirm(){
   const sub=E('dm954ConfirmSub'),discounts=E('dm954ConfirmDiscounts'),fee=E('dm954ConfirmFee'),total=E('dm954ConfirmTotal');
   if(!sub||!total)return;
   const st=totalState();
-  sub.textContent=money(st.products);
+  text(sub,money(st.products));
   let row=E('parmesaoConfirmRow936');
   if(!row&&discounts){
     row=document.createElement('div');row.id='parmesaoConfirmRow936';row.className='dm954-row parmesao-confirm-row';
     row.innerHTML=`<span>${PRODUCT_NAME}</span><b>+ ${money(PRICE)}</b>`;
     discounts.parentNode?.insertBefore(row,discounts);
   }
-  if(row)row.style.display=st.addon>0?'flex':'none';
-  if(fee)fee.textContent=st.delivery?(st.pending?'A confirmar':money(st.freight)):money(0);
-  total.textContent=st.pending?money(st.productsAfter)+' + entrega':money(st.total);
+  display(row,st.addon>0?'flex':'none');
+  text(fee,st.delivery?(st.pending?'A confirmar':money(st.freight)):money(0));
+  text(total,st.pending?money(st.productsAfter)+' + entrega':money(st.total));
 }
 function patchCustomerDeliveryDialog(){
   const ov=E('customerExperienceOverlay'),title=E('customerExperienceTitle'),body=E('customerExperienceBody');
@@ -165,8 +168,10 @@ window.fetch=async function(input,init){
 
 function observe(){
   if(observer||!document.body)return;
-  observer=new MutationObserver(()=>queueMicrotask(syncAll));
-  observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class','style','hidden']});
+  observer=new MutationObserver(()=>{if(syncTimer!==null)return;syncTimer=setTimeout(()=>{syncTimer=null;syncAll()},50)});
+  // Não observar o corpo inteiro: mudanças produzidas pelo próprio componente não devem bloquear o navegador.
+  for(const root of [E('cartCount'),document.querySelector('.totals'),E('deliveryMotoConfirm954'),E('customerExperienceOverlay')])if(root)observer.observe(root,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class','style','hidden']});
+  E('mode')?.addEventListener('change',syncAll);
 }
 function boot(){install();observe();syncAll()}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
