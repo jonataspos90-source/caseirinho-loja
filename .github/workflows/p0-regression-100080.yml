@@ -1,7 +1,7 @@
 name: Testes P0 Caseirinho
 on:
   push:
-    branches: [melhorias-p0-pedido-100080, melhorias-p1-pedido-100080, melhorias-p2-pedido-100080, fix-total-parmesao-20261213, main]
+    branches: [melhorias-p0-pedido-100080, melhorias-p1-pedido-100080, melhorias-p2-pedido-100080, fix-total-parmesao-20261213, fix-checkout-etapas-20261213, main]
   pull_request:
     branches: [main]
 permissions:
