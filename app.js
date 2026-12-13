@@ -1025,6 +1025,7 @@ function renderSeasonalCheckout(){
  if(mixed){
   const prevDate=E('mixedRegularDate')?.value||mixedRegularDatePref;
   const prevPay=E('mixedRegularPayment')?.value||mixedRegularMethodPref;
+   const prevTime=E('mixedRegularTime')?.value||'';
   const methods=paymentOptionsForRegular();
   mixedOptions.innerHTML=
    '<div class="caseirinho-mixed-choice"><b>🛒 Como deseja finalizar os dois tipos de produto?</b>'+
@@ -1033,11 +1034,11 @@ function renderSeasonalCheckout(){
    (joined?
     '<div class="caseirinho-mixed-all"><b>✅ Todos os itens serão entregues/retirados na data da encomenda: '+esc(seasonalDateBR(chosen))+'</b><p>Inclui '+parts.seasonal.length+' item(ns) de encomenda e '+parts.regular.length+' item(ns) comuns. O pedido será único.</p></div>':
     '<div class="caseirinho-mixed-separated"><b>📦 Serão gerados dois pedidos separados</b>'+
-    '<label>Data do pedido comum *<input type="date" id="mixedRegularDate" required></label>'+
+    '<label>Data do pedido comum *<select id="mixedRegularDate" required></select></label>'+(modeChangedValue()==='RETIRADA'?'<label>Faixa de retirada do pedido comum *<select id="mixedRegularTime" required></select></label>':'')+
     '<label>Pagamento do pedido comum *<select id="mixedRegularPayment" required>'+methods.map(v=>'<option value="'+esc(v)+'">'+esc(paymentPublicLabel(v))+'</option>').join('')+'</select></label></div>')+
    '<section class="caseirinho-mixed-due-preview" aria-live="polite"><h4>💰 QUANTO PAGAR E QUANDO?</h4>'+
    '<div><span>💚 PIX de sinal de 50% '+(joined?'(todos os produtos)':'(encomenda)')+'</span><b>'+money(split.deposit)+'</b></div>'+
-   '<small>Chave PIX: 69.195.483/0001-23 · Pague somente o sinal depois de registrar o pedido.</small>'+
+   '<small>Pague o sinal somente após o aceite da loja em Meus pedidos.</small>'+
    (joined?'':('<div><span>🛒 Compra comum ('+esc(paymentPublicLabel(prevPay&&methods.includes(prevPay)?prevPay:methods[0]||'A definir'))+')</span><b>'+money(separateNormalTotal)+'</b></div>'+
    '<small>Pagamento separado, pela modalidade escolhida. Cartão não deve ser pago por PIX.</small>'))+
    '<div><span>📦 Saldo da encomenda na entrega/retirada</span><b>'+money(split.balance)+'</b></div>'+
@@ -1046,10 +1047,10 @@ function renderSeasonalCheckout(){
    '<p><b>Total da compra: '+money(roundMoney(seasonTotal+(joined?0:separateNormalTotal)))+'</b> · Esse valor total NÃO é um PIX a pagar agora. Valores finais podem mudar se houver ajuste de frete.</p></section>';
   const date=E('mixedRegularDate');
   if(date){
-   date.min=new Date().toISOString().slice(0,10);
-   date.value=prevDate||nextRegularDateForMixed(date.min,E('mode').value);
-   mixedRegularDatePref=date.value;
-   date.addEventListener('change',()=>mixedRegularDatePref=date.value);
+   const min=localServiceDate(Math.max(0,N(catalog.loja?.antecedenciaPadraoDias),...parts.regular.map(x=>N(cartFindProduct(x.produtoId)?.antecedenciaDias))));
+    const dates=regularDateOptions(min,modeChangedValue());date.innerHTML=dates.map(iso=>'<option value="'+esc(iso)+'">'+esc(seasonalDateBR(iso))+'</option>').join('')||'<option value="">Sem data disponível</option>';if(dates.includes(prevDate))date.value=prevDate;
+    const update=()=>{mixedRegularDatePref=date.value;const t=E('mixedRegularTime');if(t){const old=t.value||prevTime;const slots=regularSlots(date.value,'RETIRADA')||[];t.innerHTML=slots.map(x=>'<option value="'+esc(x.inicio)+'">'+esc(x.inicio+'–'+x.fim)+'</option>').join('')||'<option value="">Sem horário disponível</option>';if(slots.some(x=>x.inicio===old))t.value=old;}};
+    date.addEventListener('change',update);update();
   }
   const pay=E('mixedRegularPayment');
   if(pay){
@@ -1536,6 +1537,7 @@ function dayOf(iso){
   const [y,m,d]=iso.split('-').map(Number);return new Date(Date.UTC(y,m-1,d)).getUTCDay();
 }
 function regularSlots(iso,mode){
+ if(mode==='ENTREGA')return null;
  if(!serviceDays(mode).includes(dayOf(iso)))return [];
  return window.CaseirinhoHoursBanner?.getSlots?.(catalog.loja,iso)??null;
 }
@@ -1543,12 +1545,12 @@ function localServiceDate(days=0){
  const today=window.CaseirinhoHoursBanner?.local?.(new Date())?.date||new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
  const date=new Date(today+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+days);return date.toISOString().slice(0,10);
 }
-function allowedDate(iso,mode){
- const campaign=selectedSeasonalCampaign();if(campaign&&seasonalCampaignId)return (campaign.fulfillmentDates||[]).includes(iso);
+function allowedRegularDate(iso,mode){
  if(!iso||iso<localServiceDate()||!serviceDays(mode).includes(dayOf(iso)))return false;
  const slots=regularSlots(iso,mode);
  return slots===null?true:slots.length>0;
 }
+function allowedDate(iso,mode){const campaign=selectedSeasonalCampaign();return campaign&&seasonalCampaignId?(campaign.fulfillmentDates||[]).includes(iso):allowedRegularDate(iso,mode);}
 function syncPickupSlots(mode){
  const time=E('time');if(!time)return;
  let select=E('pickupSlots');
@@ -1565,7 +1567,7 @@ function syncPickupSlots(mode){
 }
 function regularDateOptions(min,mode){
  const rows=[];
- for(let i=0;i<45;i++){const d=new Date(min+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+i);const iso=d.toISOString().slice(0,10);if(allowedDate(iso,mode))rows.push(iso);}
+ for(let i=0;i<45;i++){const d=new Date(min+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+i);const iso=d.toISOString().slice(0,10);if(allowedRegularDate(iso,mode))rows.push(iso);}
  return rows;
 }
 function syncRegularDate(min,mode){
@@ -1679,12 +1681,12 @@ function updateMpCheckoutGuidance(){
   hint.hidden=!mpSelected(selected)&&selected!==PIX_CNPJ_LABEL&&selected!=='PIX_SINAL_50_MANUAL';
   if(hint.hidden)return;
   if(selected==='PIX_SINAL_50_MANUAL'){
-    hint.innerHTML='<b>💚 Encomenda: sinal de 50% via Pix</b><br>Chave Pix CNPJ: <b>69.195.483/0001-23</b>. Após o aceite, escolha quanto pagar: do sinal mínimo até o total. O código Pix terá o valor escolhido; o saldo restante será cobrado na entrega/retirada.';
+    hint.innerHTML='<b>💚 Encomenda: sinal de 50% via Pix</b><br>Após o aceite, escolha quanto pagar: do sinal mínimo até o total. O código Pix terá o valor escolhido; o saldo restante será cobrado na entrega/retirada.';
     return;
   }
   if(selected===MP_PIX_LABEL){hint.innerHTML='<b>💚 Pix Copia e Cola com confirmação automática</b><br>O código será gerado com o valor do pedido ou sinal, sem redirecionar para outro checkout. Pague no aplicativo do seu banco. Informe um e-mail válido.';return;}
   if(selected===PIX_CNPJ_LABEL){
-    hint.innerHTML='<b>💠 Pix pelo CNPJ do Caseirinho</b><br>O QR Code do CNPJ <b>69.195.483/0001-23</b> ficará disponível em “Meus pedidos” depois que a loja aceitar o pedido. Após pagar, toque em <b>Já paguei</b> para avisar a equipe. O pedido continuará pendente até a conferência do extrato.';
+    hint.innerHTML='<b>💠 Pix pelo CNPJ do Caseirinho</b><br>O QR Code ficará disponível em “Meus pedidos” depois que a loja aceitar o pedido. Após pagar, toque em <b>Já paguei</b> para avisar a equipe. O pedido continuará pendente até a conferência do extrato.';
     return;
   }
   const chosen=norm(selected);
@@ -2149,7 +2151,8 @@ async function submitMixedOrder(ev){
  const c=selectedSeasonalCampaign(),parts=seasonalCartParts(),mode=E('mode').value;
  const date=E('seasonalFulfillmentDate')?.value,regularDate=E('mixedRegularDate')?.value,regularPayment=E('mixedRegularPayment')?.value;
  if(!c||c.status!=='ABERTA'||!A(c.fulfillmentDates).includes(date))return toast('Selecione a data de entrega da encomenda.');
- if(!regularDate||!serviceDays(mode).includes(dayOf(regularDate))||regularDate<new Date().toISOString().slice(0,10))return toast('Selecione uma data válida para o pedido comum.');
+ if(!allowedRegularDate(regularDate,mode))return toast('Selecione uma data válida para o pedido comum.');
+  if(mode==='RETIRADA'&&!(regularSlots(regularDate,mode)||[]).some(x=>x.inicio===E('mixedRegularTime')?.value))return toast('Selecione uma faixa de retirada válida para o pedido comum.');
  if(!paymentOptionsForRegular().includes(regularPayment))return toast('Selecione a forma de pagamento do pedido comum.');
  if(!validPhone(E('cPhone').value))return toast('Informe seu WhatsApp válido.');
  if(!E('consent').checked)return toast('Aceite a Política de Privacidade.');
@@ -2194,7 +2197,7 @@ async function submitMixedOrder(ev){
   lgpd:{consent:true,consentAt:now,policyVersion:S(catalog.loja?.lgpd?.versao||catalog.loja?.lgpd?.policyVersion||'1.0'),purpose:'CADASTRO_PEDIDO_ENTREGA_CONTATO'}
  };
  const seasonBody={...base,dataAtendimento:date,formaPagamento:'PIX_SINAL_50_MANUAL',encomendaSazonal:{campanhaId:c.id},itens:parts.seasonal.map(x=>({produtoId:S(x.produtoId),quantidade:N(x.quantidade)}))};
- const regularBody={...base,dataAtendimento:regularDate,formaPagamento:regularPayment,itens:parts.regular.map(x=>({produtoId:S(x.produtoId),quantidade:N(x.quantidade)}))};
+ const regularBody={...base,dataAtendimento:regularDate,horario:mode==='ENTREGA'?'A combinar':E('mixedRegularTime').value,formaPagamento:regularPayment,itens:parts.regular.map(x=>({produtoId:S(x.produtoId),quantidade:N(x.quantidade)}))};
  // Impede confirmação repetida da mesma compra no mesmo aparelho.
  const already=recentOrderFor(seasonBody)||recentOrderFor(regularBody);
  if(already){
@@ -2246,13 +2249,12 @@ async function submitMixedOrder(ev){
       '<div style="padding:12px;background:#e6f9ec;border-radius:10px;font-weight:900">'+
       '💰 SOMA DOS PAGAMENTOS INICIAIS: '+money(roundMoney(deposit+regularTotal))+'</div>'+
       '<p>PIX de sinal e pedido comum devem ser pagos separadamente, cada um na forma escolhida e quando liberado.</p>'+
-      '<p>💠 Chave PIX CNPJ: <b>69.195.483/0001-23</b> — pague apenas o sinal da encomenda.</p>'+
-      '<button type="button" class="primary" id="mixedFallbackWhats">📲 Enviar comprovante do sinal no WhatsApp</button> '+
+      '<p>Pedido recebido — aguarde o aceite da loja para liberar os pagamentos.</p>'+
+      
       '<button type="button" class="soft" id="mixedFallbackOrders">📦 Acompanhar meus pedidos</button></div>';
     closeOverlay(E('cartDrawer'));
     openSimple('Pedidos recebidos',fallback);
-    E('mixedFallbackWhats').onclick=()=>whatsapp('Olá, Caseirinho! Fiz a encomenda nº '+S(sr.codigo)+
-      ' e vou anexar o comprovante do sinal de '+money(deposit)+' nesta conversa. Favor confirmar para iniciar a produção.');
+    
     E('mixedFallbackOrders').onclick=showOrders;
   }
   try{await bootstrapHistorySession({...seasonBody,...sr});await syncCustomerHistory()}catch(_){}
