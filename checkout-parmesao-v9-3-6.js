@@ -31,29 +31,7 @@ function cartHasItems(){return Number(S(E('cartCount')?.textContent).replace(/\D
 function clearPending(){try{localStorage.removeItem(PENDING_KEY)}catch(_){}}
 function mode(){return S(E('mode')?.value).toUpperCase()}
 function addonAmount(){return selected&&cartHasItems()?PRICE:0}
-function visibleDiscountTotal(){
-  const totals=document.querySelector('.totals');if(!totals)return 0;
-  return round2([...totals.children].reduce((sum,row)=>{
-    // Packs já estão embutidos no subtotal líquido: jamais abatê-los outra vez.
-    if(!row||row.hidden||['parmesaoTotalRow','packDiscountLine','originalProductsLine'].includes(S(row.id))||row.dataset?.discountIncluded==='true'||row.classList?.contains('grand'))return sum;
-    const value=row.querySelector?.('b');if(!value)return sum;
-    const raw=S(value.textContent).trim();
-    const known=['coupon958DiscountRow','cashback960DiscountRow'].includes(S(row.id));
-    if(!known&&!/^\s*-/.test(raw))return sum;
-    return sum+Math.abs(parseMoney(raw));
-  },0));
-}
-function totalState(){
-  const products=parseMoney(E('subtotal')?.textContent);
-  const addon=addonAmount();
-  const discounts=visibleDiscountTotal();
-  const shippingText=S(E('shipping')?.textContent).trim();
-  const delivery=mode()==='ENTREGA';
-  const pending=delivery&&(/cotar|confirmar|calcular|pendente/i.test(shippingText)||!/[0-9]/.test(shippingText));
-  const freight=delivery&&!pending?parseMoney(shippingText):0;
-  const productsAfter=Math.max(0,round2(products+addon-discounts));
-  return {products,addon,discounts,delivery,pending,freight,total:round2(productsAfter+freight),productsAfter,shippingText};
-}
+function totalState(){return window.CaseirinhoCheckoutTotals.state()}
 function style(){
   if(E('parmesao936Style'))return;
   const el=document.createElement('style');el.id='parmesao936Style';el.textContent=`
@@ -70,11 +48,7 @@ function syncMainTotal(){
   if(!has&&check?.checked){check.checked=false;selected=false}
   display(row,selected&&has?'flex':'none');
   const remove=E('parmesaoRemove936'),hide=!(selected&&has);if(remove&&remove.hidden!==hide)remove.hidden=hide;
-  const st=totalState(),grand=E('grandTotal');
-  if(grand&&(st.products>0||has)){
-    const value=st.pending?money(st.productsAfter)+' + frete':money(st.total);
-    if(grand.textContent!==value)grand.textContent=value;
-  }
+  window.CaseirinhoCheckoutTotals.refresh();
 }
 function patchDeliveryConfirm(){
   const ov=E('deliveryMotoConfirm954');if(!ov?.classList?.contains('open'))return;
