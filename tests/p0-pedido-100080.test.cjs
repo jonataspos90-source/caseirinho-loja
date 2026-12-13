@@ -31,3 +31,26 @@ test('o recibo não mostra pagamento manual antes do aceite',()=>{
  assert.ok(app.includes("if(norm(order?.status)!=='ACEITO'"));
  assert.ok(!app.includes('Fazer pedido mesmo assim'));
 });
+
+test('aceite é avisado uma única vez mesmo com nova data, nova sessão e código repetido',()=>{
+ const source=fs.readFileSync('app.js','utf8');
+ const body=source.slice(source.indexOf('const acceptedNoticesThisSession='),source.indexOf('// A mensagem histórica de aceite'));
+ const saved={};
+ const make=()=>{const context={S:x=>String(x??''),norm:x=>String(x??'').toUpperCase(),seenNotices:()=>({...saved}),writeJson:(_,x)=>Object.assign(saved,x),CUSTOMER_NOTICE_KEY:'test'};vm.runInNewContext(body+';this.claim=claimAcceptanceNotice;',context);return context.claim;};
+ const a={id:'id1',codigo:'100081',status:'ACEITO',updatedAt:'2026-12-13T12:00:00Z'},pending={status:'NOVO'};
+ const claim=make();
+ assert.equal(claim(pending,a),true);
+ assert.equal(claim(pending,{...a,updatedAt:'2026-12-13T12:30:00Z'}),false);
+ assert.equal(make()(pending,a),false);
+ assert.equal(make()(pending,{...a,id:'different-id'}),false);
+});
+test('não reproduz aceites históricos ou avisos registrados na versão antiga',()=>{
+ const source=fs.readFileSync('app.js','utf8');
+ const body=source.slice(source.indexOf('const acceptedNoticesThisSession='),source.indexOf('// A mensagem histórica de aceite'));
+ const saved={'id75:accepted:2026-12-12T15:00:00Z':'2026-12-12T15:01:00Z'};
+ const context={S:x=>String(x??''),norm:x=>String(x??'').toUpperCase(),seenNotices:()=>({...saved}),writeJson:(_,x)=>Object.assign(saved,x),CUSTOMER_NOTICE_KEY:'test'};
+ vm.runInNewContext(body+';this.claim=claimAcceptanceNotice;',context);
+ assert.equal(context.claim({status:'NOVO'},{id:'id75',codigo:'100075',status:'ACEITO'}),false);
+ assert.equal(context.claim({},{id:'old',codigo:'100070',status:'ACEITO'}),false);
+ assert.equal(context.claim({status:'ACEITO'},{id:'known',codigo:'100071',status:'ACEITO'}),false);
+});
