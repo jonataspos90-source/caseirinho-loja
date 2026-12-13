@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
 const root='http://127.0.0.1:8080/';
 const catalogue={
  loja:{nome:'Caseirinho - Ambiente de Testes',ativo:true,categorias:[{id:'massas',nome:'Massas',emoji:'🍝',ativo:true,ordem:1}],grades:[],meiosPagamento:['PIX']},
- produtos:[{id:'sku-teste-1',codigo:'T1',nome:'Nhoque Artesanal Teste',nomeComercial:'Nhoque Artesanal Teste',categoriaId:'massas',preco:34.99,precoEcommerce:34.99,ativo:true,publicado:true,disponivelVenda:true,unidade:'UN',imagens:[]}],
+ produtos:[{id:'sku-teste-1',codigo:'T1',nome:'Nhoque Artesanal Teste',nomeComercial:'Nhoque Artesanal Teste',categoriaId:'massas',preco:31.97,precoEcommerce:31.97,ativo:true,publicado:true,disponivelVenda:true,unidade:'UN',imagens:[]}],
  publicadoEm:'2026-11-19T18:00:00.000Z'
 };
 (async()=>{
@@ -67,8 +67,23 @@ const catalogue={
     await page.waitForTimeout(250);
     assert.equal((await page.locator('#grandTotal').textContent()).replace(/\s/g,''),expected.replace(/\s/g,''),'Total oscilou com queijo selecionado');
   }
+  assert.equal(base,31.97);
+  assert.equal(parseBR(await page.locator('#grandTotal').textContent()),35.97);
+  assert.equal(parseBR(await page.locator('#checkoutTotal100080').textContent()),35.97);
+  const activeStep=step=>page.waitForSelector('#checkoutProgress100080 [data-step="'+step+'"][aria-current="step"]');
+  // Navegação por rolagem sem tocar nos campos ou nos botões das etapas.
+  const scrollToStep=async selector=>page.evaluate(sel=>{
+    const panel=document.querySelector('#cartDrawer .drawer-panel'),bar=document.getElementById('checkoutProgress100080'),el=document.querySelector(sel);
+    panel.scrollTop+=el.getBoundingClientRect().top-bar.getBoundingClientRect().bottom+12;
+  },selector);
+  await scrollToStep('#checkout h3');await activeStep(1);
+  await scrollToStep('#payment');await activeStep(2);
+  await page.locator('#checkoutProgress100080 [data-step="3"]').click();await activeStep(3);
+  await page.locator('#checkoutProgress100080 [data-step="0"]').click();await activeStep(0);
+  assert.equal(parseBR(await page.locator('#checkoutTotal100080').textContent()),35.97);
   await page.click('#parmesaoRemove936');
   await page.waitForFunction(v=>Math.abs(window.CaseirinhoCheckoutTotals.state().total-v)<0.001,base);
+  await page.waitForFunction(()=>document.querySelector('#checkoutTotal100080').textContent===document.querySelector('#grandTotal').textContent);
   assert.equal(parseBR(await page.locator('#grandTotal').textContent()),base,'Remover queijo não restaurou total');
   await page.keyboard.press('Escape');
   if(await page.locator('#cartDrawer').evaluate(el=>el.classList.contains('open')))await page.locator('#cartDrawer .drawer-head button').first().click();
