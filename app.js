@@ -499,6 +499,7 @@ function blackFridayDetails(p){
  return {until:dateText(end),from:dateText(start),regular:Number(p.precoEcommerce||p.preco)||0,price:Number(d.precoPromocional)||0};
 }
 
+function productDetailsText(p){const parts=[];const peso=S(p?.pesoLiquido||p?.pesoComercial||'').trim(),rendimento=S(p?.rendimento||'').trim(),preparo=S(p?.modoPreparo||'').trim();if(peso)parts.push('Peso: '+peso);if(rendimento)parts.push('Rendimento: '+rendimento);if(preparo)parts.push('Preparo: '+preparo);if(N(p?.antecedenciaDias)>0)parts.push('Antecedência: '+N(p.antecedenciaDias)+' dia(s)');return parts.join(' · ')}
 function productDescription(p){
   // Respeita a descrição comercial editada e publicada pela Central Caseirinho.
   const manual=S(p?.descricao).trim();
@@ -1301,7 +1302,7 @@ function showProduct(id){
 
   E('modalCategory').textContent=cat.nome;
   E('modalName').textContent=grouped?(p.gradeNome||p.nome):p.nome;
-  E('modalDescription').textContent=productDescription(p)||'Produto selecionado da loja.';
+  E('modalDescription').textContent=[productDescription(p),productDetailsText(p)].filter(Boolean).join('\n')||'Produto selecionado da loja.';
 
   if(grouped){
     E('variantBox').className='variant-box';
