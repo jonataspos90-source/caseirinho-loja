@@ -1,0 +1,35 @@
+name: Verificar versão publicada da loja
+on:
+  push:
+    branches: [main]
+    paths: ['index.html', 'service-worker.js', 'checkout-progress-100080.js', 'order-amounts.js']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Conferir versão real do GitHub Pages sem fazer pedidos
+        shell: bash
+        run: |
+          set -eu
+          base='https://jonataspos90-source.github.io/caseirinho-loja'
+          version=$(sed -n 's/.*name="caseirinho-release" content="\([^"]*\)".*/\1/p' index.html)
+          test -n "$version"
+          for i in 1 2 3; do
+            if curl --fail --silent --show-error --max-time 12 -H 'Cache-Control: no-cache' "$base/?release=$version-$i" -o /tmp/live.html && grep -F "name=\"caseirinho-release\" content=\"$version\"" /tmp/live.html; then
+              curl --fail --silent --show-error --max-time 12 "$base/order-amounts.js?release=$version" -o /tmp/live-totals.js
+              curl --fail --silent --show-error --max-time 12 "$base/checkout-progress-100080.js?release=$version" -o /tmp/live-progress.js
+              curl --fail --silent --show-error --max-time 12 "$base/service-worker.js?release=$version" -o /tmp/live-sw.js
+              cmp order-amounts.js /tmp/live-totals.js
+              cmp checkout-progress-100080.js /tmp/live-progress.js
+              cmp service-worker.js /tmp/live-sw.js
+              echo "PUBLICADO: $version, scripts de checkout e service worker conferidos byte a byte"
+              exit 0
+            fi
+            sleep 8
+          done
+          echo "::error::Não foi possível confirmar a versão publicada do GitHub Pages"
+          exit 1
