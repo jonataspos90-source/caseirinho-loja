@@ -34,7 +34,7 @@ const money=v=>N(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 
 let catalog={loja:{},produtos:[]};
 // Leitura única e atualizada para os componentes de seleção de peso, descrição e galeria.
-window.CaseirinhoCurrentPublicCatalog=()=>catalog;
+window.CaseirinhoCurrentPublicCatalog=()=>({...catalog,produtos:A(catalog.produtos).filter(isRegularMenuProduct)});
 let seasonalCampaigns=[],seasonalSelected='',seasonalCampaignId='';
 let mixedOrderMode='SEPARADOS',mixedRegularDatePref='',mixedRegularMethodPref='';
 let lastCatalogLoadedAt=0,lastOrderPollAt=0,orderPollRequested=false;
@@ -427,10 +427,32 @@ function configuredCategory(p){
          cs.find(c=>norm(c.nome)===norm(p?.categoria))||
          null;
 }
+// Disponibilidade de produção não equivale a exclusividade de campanha.
+function isCampaignMenuItem(p){
+ if(STORE!=='caseirinho'||!p)return false;
+ const id=S(p.id);
+ if(p.produtoSazonalExclusivo===true||p.exclusivoEncomenda===true)return true;
+ const original=norm(p.disponibilidadeOriginal||p.disponibilidade||'AMBOS');
+ if(original!=='SOB_ENCOMENDA'||p.encomendaAutomatica===true)return false;
+ // A configuração do catálogo vem da mesma publicação, evitando que o
+ // cardápio normal pisque produtos exclusivos antes da consulta sazonal.
+ const campaigns=Array.isArray(catalog.loja?.encomendasSazonais)?catalog.loja.encomendasSazonais:seasonalCampaigns;
+ return A(campaigns).some(c=>c.active!==false&&A(c.products).some(x=>S(x.id)===id));
+}
+function isPancakeSauceAddon(p){
+ return /^caseirinho-panqueca-molho-(sugo|3queijos|bolonhesa|branco)-60g$/.test(S(p?.id));
+}
+function isRegularMenuProduct(p){return !isCampaignMenuItem(p);}
+function requiresCampaign(p){return isCampaignMenuItem(p)&&!isPancakeSauceAddon(p);}
+function validCampaignForProduct(p){
+ const c=selectedSeasonalCampaign();
+ return c?.status==='ABERTA'&&A(c.products).some(x=>S(x.id)===S(p?.id));
+}
+
 function visibleCatalogProducts(){
   // A API já esconde itens inativos. Reforce a regra para snapshots antigos
   // e restaurações do PWA: itens inativos não podem aparecer nem nas buscas.
-  return A(catalog.produtos).filter(p=>p?.ativo!==false&&p?.publicado!==false&&
+  return A(catalog.produtos).filter(p=>isRegularMenuProduct(p)&&p?.ativo!==false&&p?.publicado!==false&&
     !['INATIVO','DESATIVADO','ARQUIVADO','EXCLUIDO'].includes(norm(p?.status))&&!!configuredCategory(p));
 }
 function productsForCategory(cat){
@@ -462,7 +484,7 @@ function gradeMeta(p){
 }
 function gradeVariants(p){
   if(!p?.gradeId)return[p];
-  return A(catalog.produtos)
+  return visibleCatalogProducts()
     .filter(x=>S(x.gradeId)===S(p.gradeId))
     .sort((a,b)=>N(a.variacaoOrdem)-N(b.variacaoOrdem)||S(a.variacaoLabel).localeCompare(S(b.variacaoLabel),'pt-BR'));
 }
@@ -940,6 +962,7 @@ async function loadSeasonalCampaigns(){
  if(cart.length&&saved.campaignId&&seasonalCampaign(saved.campaignId))seasonalCampaignId=saved.campaignId;
  if(!seasonalCampaign(seasonalSelected))seasonalSelected=seasonalCampaigns.find(c=>c.status==='ABERTA')?.id||seasonalCampaigns[0]?.id||'';
  reconcileCartProducts();renderSeasonalCampaigns();renderSeasonalCheckout();
+ if(!Array.isArray(catalog.loja?.encomendasSazonais)&&A(catalog.produtos).length){renderCategories();renderFeatured();renderProducts();renderSearchSuggestions();}
  window.dispatchEvent(new CustomEvent('caseirinho:seasonal-updated',{detail:{
   count:seasonalCampaigns.length,products:seasonalCampaigns.reduce((total,c)=>total+A(c.products).length,0),
   fallback:seasonalFallback
@@ -1260,7 +1283,7 @@ async function loadCatalog(silent=false){
     saveCatalogBackup(catalog).catch(console.warn);
     if(catalogRecoveryTimer){clearTimeout(catalogRecoveryTimer);catalogRecoveryTimer=null}
     catalogRecoveryCount=0;
-    setCatalogConnectionStatus(true,`Loja conectada · ${A(catalog.produtos).length} produto(s) · atualizado ${catalog.publicadoEm?new Date(catalog.publicadoEm).toLocaleString('pt-BR'):'agora'}`);
+    setCatalogConnectionStatus(true,`Loja conectada · ${visibleCatalogProducts().length} produto(s) no cardápio · atualizado ${catalog.publicadoEm?new Date(catalog.publicadoEm).toLocaleString('pt-BR'):'agora'}`);
     mount();
     // Se o cliente já está vendo um SKU, atualize a descrição sem fechar a janela,
     // trocar o peso selecionado ou alterar a quantidade digitada.
@@ -1293,7 +1316,7 @@ async function loadCatalog(silent=false){
 }
 
 function showProduct(id){
-  const p=A(catalog.produtos).find(x=>S(x.id)===S(id));if(!p)return;
+  const p=visibleCatalogProducts().find(x=>S(x.id)===S(id));if(!p)return;
   window.CaseirinhoStoreAnalytics127?.send('PRODUCT_VIEWED',{productId:String(p.id)});
   selectedProduct=p;selectedGradeId=S(p.gradeId||'');
   const promotionSolo=!!promoApi()?.isFeatured(p,catalog.produtos);
@@ -1336,6 +1359,7 @@ function renderGallery(imgs,index){
 async function quickAdd(id,qty){
   // O carrinho aceita produtos comuns e sazonais, separados no envio do pedido.
   const p=cartFindProduct(id);if(!p)return;
+  if(requiresCampaign(p)&&!validCampaignForProduct(p))return toast('Este produto é exclusivo de Encomendas. Escolha uma campanha aberta para comprar.');
   if(!canBuy(p))return toast('Este produto está indisponível no momento.');
   const seasonRule=selectedSeasonalCampaign()?.products?.find(x=>S(x.id)===S(id));
   const min=Math.max(minQty(p),N(seasonRule?.minQuantity)||1),step=stepQty(p),wanted=Math.max(min,N(qty)||min),limit=N(seasonRule?.maxQuantity)||N(p.limitePedido);
@@ -2311,6 +2335,7 @@ async function submitOrder(ev){
     return toast('Aguarde a conexão com a loja para confirmar preços e disponibilidade.');
   }
   if(!cart.length)return toast('Seu carrinho está vazio.');
+  if(cart.some(x=>{const p=cartFindProduct(x.produtoId);return requiresCampaign(p)&&!validCampaignForProduct(p);})){E('checkoutResult').textContent='Há produtos exclusivos de Encomendas no carrinho. Remova-os e adicione novamente pela campanha aberta.';return toast('Confira os produtos exclusivos de Encomendas.');}
   if(cart.some(x=>{
     const p=cartFindProduct(x.produtoId);
     return p&&!canBuy(p);
