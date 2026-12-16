@@ -58,11 +58,13 @@ const MP_CREDIT_LABEL='Cartão de crédito online (Mercado Pago)';
  const MP_PIX_LABEL='Pix online (Mercado Pago)';
  const PIX_CNPJ_LABEL='Pix pelo QR Code do CNPJ (conferência manual)';
  const MP_PAYMENT_OPTIONS=[MP_CREDIT_LABEL,MP_DEBIT_LABEL];
+ const BONUS_METHOD='BONIFICACAO_CONSUMO_PROPRIO';
+ const ownBonus=()=>STORE==='caseirinho'&&normalizePhone(E('cPhone')?.value)==='11989310929';
  // Visualização somente da interface: nunca cria pedidos ou cobranças.
  const PAYMENT_UI_PREVIEW=new URLSearchParams(location.search).get('preview_cartoes')==='1';
 // Preserve the gateway method as the option value sent to the API.
  // Only its customer-facing name is neutral (no change to financial processing).
- const paymentPublicLabel=x=>x==='PIX_SINAL_50_MANUAL'?'Pix Ton · Sinal de 50% (conferência manual)':x===MP_CREDIT_LABEL?'Cartão de crédito':x===MP_DEBIT_LABEL?'Cartão de débito':x===MP_PIX_LABEL?'Pix Copia e Cola (confirmação automática)':x===PIX_CNPJ_LABEL?'Pix Ton · Copia e Cola ou CNPJ (conferência manual)':x;
+ const paymentPublicLabel=x=>x===BONUS_METHOD?'Bonificação – consumo próprio (sem cobrança)':x==='PIX_SINAL_50_MANUAL'?'Pix Ton · Sinal de 50% (conferência manual)':x===MP_CREDIT_LABEL?'Cartão de crédito':x===MP_DEBIT_LABEL?'Cartão de débito':x===MP_PIX_LABEL?'Pix Copia e Cola (confirmação automática)':x===PIX_CNPJ_LABEL?'Pix Ton · Copia e Cola ou CNPJ (conferência manual)':x;
  const mpSelected=x=>norm(x).includes('MERCADO_PAGO');
  function paymentGroup(method){
    const key=norm(method);
@@ -73,6 +75,7 @@ const MP_CREDIT_LABEL='Cartão de crédito online (Mercado Pago)';
    return key||'OUTRO';
  }
  function paymentOptionsFor(mode){
+   if(ownBonus()&&catalogConnected)return [BONUS_METHOD];
    if(seasonalCampaignId)return catalogConnected?['PIX_SINAL_50_MANUAL']:[];
    const onsite=A(catalog.loja?.formasPagamento).filter(x=>S(x).trim()&&!mpSelected(x)&&!['A_DEFINIR','NAO_DEFINIDO'].includes(norm(x)));
    const online=(mercadoPagoOnline||PAYMENT_UI_PREVIEW)&&catalogConnected?MP_PAYMENT_OPTIONS:[];
@@ -1007,7 +1010,7 @@ function renderSeasonalCheckout(){
  const c=selectedSeasonalCampaign(),visible=!!c&&seasonalCartParts().seasonal.length>0;
  E('seasonalCheckout').hidden=!visible;
  if(!visible){if(!cart.length&&seasonalCampaignId){seasonalCampaignId='';removeLocal(SEASON_KEY);}return;}
- E('seasonalCheckoutTitle').textContent=c.title+' · 50% no pedido e o restante na '+(E('mode').value==='ENTREGA'?'entrega':'retirada');
+ E('seasonalCheckoutTitle').textContent=ownBonus()?c.title+' · Consumo próprio sem cobrança':c.title+' · 50% no pedido e o restante na '+(E('mode').value==='ENTREGA'?'entrega':'retirada');
  const checkoutNotice=E('seasonalCheckoutNotice');
  if(checkoutNotice)checkoutNotice.textContent=c.status==='ABERTA'
   ?'A produção é confirmada após o recebimento do sinal mínimo. Você pode pagar até o valor total.'
@@ -1018,6 +1021,7 @@ function renderSeasonalCheckout(){
  select.value=chosen;
  if(chosen)E('date').value=chosen;
  const parts=seasonalCartParts();
+ if(ownBonus()){mixedOrderMode='ENCOMENDA_UNICA';E('seasonalFinanceSummary').innerHTML='<b>Bonificação – consumo próprio</b><br>Total a pagar: R$ 0,00. Autorize na Central. Não gera sinal nem número da sorte.';if(E('seasonalMixedOptions')){E('seasonalMixedOptions').hidden=true;E('seasonalMixedOptions').innerHTML='';}return;}
  const mixed=parts.regular.length>0;
  const joined=mixed&&mixedOrderMode==='ENCOMENDA_UNICA';
  const seasonalPrice=roundMoney(seasonalPricing(parts.seasonal)?.subtotal??parts.seasonal.reduce((sum,x)=>sum+N(x.precoUnitario)*N(x.quantidade),0));
@@ -1418,6 +1422,8 @@ function pancakeSaucePanel(){
  button.onclick=()=>{const q=Number(qty.value),p=cartFindProduct(select.value);if(!p||!canBuy(p)||!Number.isInteger(q)||q<1||q>remaining)return;void quickAdd(p.id,q);};
 }
 function renderCart(){
+  const pay=E('payment');if(pay&&ownBonus()&&pay.value!==BONUS_METHOD){pay.innerHTML='<option value="'+BONUS_METHOD+'">Bonificação – consumo próprio (sem cobrança)</option>';updateMpCheckoutGuidance();}else if(pay&&!ownBonus()&&pay.value===BONUS_METHOD){pay.innerHTML=paymentOptionsFor(E('mode')?.value).map(x=>'<option value="'+esc(x)+'">'+esc(paymentPublicLabel(x))+'</option>').join('');updateMpCheckoutGuidance();}
+  if(ownBonus())mixedOrderMode='ENCOMENDA_UNICA';
   if(seasonalCampaignId&&!seasonalCartParts().seasonal.length){seasonalCampaignId='';removeLocal(SEASON_KEY);}
   // Repare também carrinhos persistidos antes da atualização do catálogo.
   reconcileCartProducts();
@@ -1493,8 +1499,8 @@ function renderCart(){
   });
   E('cartItems').querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{cart.splice(N(b.dataset.remove),1);renderCart()});
 
-  const sub=roundMoney(promoTotals.subtotal);
-  const freight=freightInfo();
+  const sub=ownBonus()?0:roundMoney(promoTotals.subtotal);
+  const freight=ownBonus()?{pending:false,value:0}:freightInfo();
   const subtotalText=money(sub),shippingText=E('mode')?.value==='ENTREGA'?(freight.pending?'A cotar':money(freight.value)):money(0);
   if(E('subtotal').textContent!==subtotalText)E('subtotal').textContent=subtotalText;
   if(E('shipping').textContent!==shippingText)E('shipping').textContent=shippingText;
@@ -1507,8 +1513,8 @@ function roundMoney(value){return Math.round((N(value)+Number.EPSILON)*100)/100}
 function syncPackPriceRows(pricing){
   const p=pricing||seasonalPricing(cart);
   if(!p||!Number.isFinite(Number(p.subtotal)))return;
-  const net=roundMoney(p.subtotal);
-  const saved=roundMoney(Math.max(0,N(p.savings)));
+  const net=ownBonus()?0:roundMoney(p.subtotal);
+  const saved=ownBonus()?0:roundMoney(Math.max(0,N(p.savings)));
   const original=roundMoney(net+saved);
   const subtotal=E('subtotal');
   const grossRow=E('originalProductsLine');
@@ -1709,6 +1715,7 @@ function updateMpCheckoutGuidance(){
   const hint=E('mpCheckoutGuidance');
   if(!hint)return;
   const selected=S(E('payment')?.value);
+  if(selected===BONUS_METHOD){hint.hidden=false;hint.innerHTML='<b>Bonificação – consumo próprio</b><br>Sem pagamento. Após o envio, autorize o pedido na Central para iniciar a produção.';return;}
   hint.hidden=!mpSelected(selected)&&selected!==PIX_CNPJ_LABEL&&selected!=='PIX_SINAL_50_MANUAL';
   if(hint.hidden)return;
   if(selected==='PIX_SINAL_50_MANUAL'){
@@ -2371,7 +2378,7 @@ async function submitOrder(ev){
   if(seasonalCampaignId&&seasonalCartParts().regular.length&&seasonalCartParts().seasonal.length&&mixedOrderMode==='SEPARADOS'){
     return submitMixedOrder(ev);
   }
-  if(seasonalCampaignId&&paymentChoice!=='PIX_SINAL_50_MANUAL')return toast('Escolha Pix manual pela Ton para o sinal.');
+  if(seasonalCampaignId&&paymentChoice!=='PIX_SINAL_50_MANUAL'&&paymentChoice!==BONUS_METHOD)return toast('Escolha Pix manual pela Ton para o sinal.');
   if(paymentChoice===MP_PIX_LABEL&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(S(E('cEmail').value).trim())){E('cEmail').focus();return toast('Informe um e-mail válido para gerar o Pix Copia e Cola.');}
   const mode=E('mode').value;
   if(!mode)return toast('Selecione Retirada ou Entrega.');
@@ -2398,7 +2405,7 @@ async function submitOrder(ev){
   const afterHours=seasonalCampaignId?null:storeHoursStatus();
   // Confirmação explícita das condições antes de registrar encomendas especiais.
   // Não presume renúncia ao direito legal de arrependimento.
-  if(seasonalCampaignId){
+  if(seasonalCampaignId&&!ownBonus()){
     const c=selectedSeasonalCampaign();
     const amount=seasonalPricing(cart).subtotal;
     const freight=mode==='ENTREGA'?freightInfo():{pending:false,value:0};
@@ -2508,6 +2515,7 @@ async function submitOrder(ev){
       `<div class="result">
         <b>Pedido nº ${esc(result.codigo)} recebido! 🎉</b><br>
         ${luckyOrderHtml(saved)}
+        ${saved.bonificacao?'<div class="cx-note ok"><b>Bonificação – consumo próprio.</b> Total a pagar: R$ 0,00. Aguarde autorização na Central.</div>':''}
         ${window.JohnOrderAmounts.celebration(saved)?`<strong style="color:#166534">${esc(window.JohnOrderAmounts.celebration(saved))}</strong><br>`:''}
         ${afterHours?.closed?'<div class="cx-note">🕘 Pedido feito fora do expediente. Atendimento a partir de <b>'+esc(afterHours.nextOpening)+'</b>. Entrega/retirada sujeita à confirmação da loja.</div>':''}
 
@@ -2615,6 +2623,7 @@ async function recoverOrdersForm(){
   };
 }
 function canChangeOrderPayment(o){
+  if(o?.bonificacao||o?.formaPagamento===BONUS_METHOD)return false;
   const st=norm(o?.status||'');
   const status=norm(o?.pagamentoOnline?.status||'');
   const integration=norm(o?.statusIntegracao||'');
@@ -2694,6 +2703,7 @@ function ordersCardsHtml(orders){
     return `<div class="order-card" data-payment-stage="${stage}"><div class="order-top"><div><b>${esc(o.codigo||o.id)}</b><br><small>${new Date(o.criadoEm||o.createdAt||o.savedAt||Date.now()).toLocaleString('pt-BR')}</small></div><span class="status-badge ${esc(st)}">${esc(customerStatusLabel(st))}</span></div>
       <div class="order-customer-grid">${window.JohnOrderAmounts.lines(o).map(([label,value])=>`<div><small>${esc(label)}</small><b>${esc(value)}</b></div>`).join('')}${delivery?`<div><small>Entrega</small><b>${esc(orderTimeText(o))}</b></div>`:''}</div>
       ${luckyOrderHtml(o)}
+      ${o.bonificacao?'<div class="cx-note ok"><b>Bonificação – consumo próprio · sem cobrança</b><br>'+esc(o.bonificacao.status==='CONCLUIDA'?'Concluída':o.bonificacao.status==='AUTORIZADA'?'Autorizada para produção':'Aguardando autorização administrativa')+'</div>':''}
       ${pixManual&&!['REJEITADO','CANCELADO','FRETE_RECUSADO_CLIENTE','ENTREGUE','RETIRADO','PRONTO','CONCLUIDO','FINALIZADO'].includes(st)?`<div class="cx-note" role="status"><b>${stage==='confirmed'?'3. Pagamento confirmado — em produção':stage==='accepted'?'2. Pedido aceito — pague agora':'1. Pedido recebido — aguardando análise da loja'}</b></div>`:''}
       ${o.encomendaSazonal?'<div class="seasonal-finance-summary"><b>🎄 Encomenda '+esc(o.encomendaSazonal.campaignTitle||'sazonal')+'</b><br>💚 Sinal (50%): '+money(o.encomendaSazonal.depositDue)+' · '+(o.encomendaSazonal.depositStatus==='PAID'?'✅ Confirmado':'⏳ Aguardando pagamento')+'<br>📦 Na entrega/retirada: '+money(o.encomendaSazonal.balanceDue)+' · '+(o.encomendaSazonal.balanceStatus==='PAID'?'✅ Quitado':'Pendente')+'</div>':''}
       ${window.JohnOrderAmounts.celebration(o)?`<div class="cx-note ok" style="color:#166534;font-weight:800">${esc(window.JohnOrderAmounts.celebration(o))}</div>`:''}
