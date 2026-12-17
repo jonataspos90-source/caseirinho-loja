@@ -49,6 +49,7 @@ let catalogConnected=false;
 let catalogRecoveryTimer=null;
 let catalogRecoveryCount=0;
 let profileHydrated=false;
+let confirmedCustomer=null; // identidade confirmada na entrada desta aba, nunca o preenchimento automático do checkout
 let pollBusy=false;
 let historySyncBusy=null;
 let activeQuoteNotice='';
@@ -59,7 +60,7 @@ const MP_CREDIT_LABEL='Cartão de crédito online (Mercado Pago)';
  const PIX_CNPJ_LABEL='Pix pelo QR Code do CNPJ (conferência manual)';
  const MP_PAYMENT_OPTIONS=[MP_CREDIT_LABEL,MP_DEBIT_LABEL];
  const BONUS_METHOD='BONIFICACAO_CONSUMO_PROPRIO';
- const ownBonus=()=>STORE==='caseirinho'&&normalizePhone(E('cPhone')?.value)==='11989310929';
+ const ownBonus=()=>STORE==='caseirinho'&&confirmedCustomer?.phone==='11989310929';
  // Visualização somente da interface: nunca cria pedidos ou cobranças.
  const PAYMENT_UI_PREVIEW=new URLSearchParams(location.search).get('preview_cartoes')==='1';
 // Preserve the gateway method as the option value sent to the API.
@@ -190,7 +191,48 @@ function migrateLegacyCaseirinhoStorage(){
 }
 migrateLegacyCaseirinhoStorage();
 cart=readJson(CART_KEY,cart);
-function customerProfile(){return readJson(CUSTOMER_PROFILE_KEY,{})}
+function customerProfile(){
+  const p=readJson(CUSTOMER_PROFILE_KEY,{});
+  if(!confirmedCustomer)return p;
+  const same=normalizePhone(p.telefone)===confirmedCustomer.phone;
+  return {...(same?p:{}),nome:confirmedCustomer.name,telefone:confirmedCustomer.phone};
+}
+function bindConfirmedCustomer(event){
+  const name=S(event.detail?.name).trim(),phone=normalizePhone(event.detail?.phone);
+  if(!name||!validPhone(phone)||event.detail?.consent!==true)return;
+  confirmedCustomer=Object.freeze({name,phone});
+  // A entrada é a fonte de verdade. O navegador não pode substituir a identidade no checkout.
+  E('cName').value=name;E('cName').readOnly=true;
+  E('cPhone').value=formatPhone(phone);E('cPhone').readOnly=true;
+  for(const id of ['cName','cPhone'])E(id).setAttribute('autocomplete','off');
+  if(!S(E('cep').value).replace(/\D/g,'')||!S(E('street').value).trim()){
+    cepResolved=false;
+    if(E('cepStatus')){E('cepStatus').className='info-box';E('cepStatus').textContent='Informe o CEP para calcular a entrega.';}
+  }
+  seasonalFreightQuote={phone:'',value:null,promise:null};
+  mixedOrderMode='SEPARADOS';
+  profileHydrated=false;
+  applyCustomerProfile();
+  renderCart();renderSeasonalCheckout();
+}
+function ensureCheckoutIdentity(){
+  if(!confirmedCustomer){
+    toast('Confirme seu nome e WhatsApp na entrada da loja antes de finalizar.');
+    return false;
+  }
+  if(normalizePhone(E('cPhone').value)!==confirmedCustomer.phone||S(E('cName').value).trim()!==confirmedCustomer.name){
+    E('cName').value=confirmedCustomer.name;
+    E('cPhone').value=formatPhone(confirmedCustomer.phone);
+    modeChanged();renderCart();renderSeasonalCheckout();
+    toast('Corrigimos a identificação do pedido. Confira o total e confirme novamente.');
+    return false;
+  }
+  return true;
+}
+function checkoutCustomer(){
+  return {nome:confirmedCustomer.name,telefone:formatPhone(confirmedCustomer.phone),email:S(E('cEmail').value).trim(),cpf:S(E('cCpf').value).trim()};
+}
+window.addEventListener('caseirinho:customer-identified',bindConfirmedCustomer);
 function customerHistory(){return readJson(CUSTOMER_HISTORY_KEY,{})}
 function historyPhone(v){let d=S(v).replace(/\D/g,'');if(d.startsWith('55')&&d.length>11)d=d.slice(2);return d.slice(-11)}
 function ownOrders(orders){const phone=historyPhone(customerProfile()?.telefone||E('cPhone')?.value);return phone?A(orders).filter(o=>historyPhone(o.cliente?.telefone)===phone):[]}
@@ -260,6 +302,7 @@ async function syncCustomerHistory(){
 }
 function saveCustomerProfileFromBody(body){
   const c=body?.cliente||{},a=body?.entrega||{};
+  if(confirmedCustomer&&normalizePhone(c.telefone)!==confirmedCustomer.phone)return;
   writeJson(CUSTOMER_PROFILE_KEY,{
     nome:S(c.nome).trim(),
     telefone:S(c.telefone).trim(),
@@ -1849,6 +1892,7 @@ async function lookupCep(){
       const r=await fetch('https://viacep.com.br/ws/'+raw+'/json/',{cache:'no-store'});
       data=await r.json();if(data.erro)throw new Error('CEP não encontrado.');
     }
+    if(S(E('cep').value).replace(/\D/g,'')!==raw)return; // ignora consulta antiga de outro endereço
     E('cep').value=raw.replace(/^(\d{5})(\d{3})$/,'$1-$2');
     E('street').value=data.logradouro||'';
     E('district').value=data.bairro||'';
@@ -2214,6 +2258,7 @@ async function previousOrderNotice(code){
 }
 
 async function submitMixedOrder(ev){
+ if(!ensureCheckoutIdentity())return;
  const c=selectedSeasonalCampaign(),parts=seasonalCartParts(),mode=E('mode').value;
  const date=E('seasonalFulfillmentDate')?.value,regularDate=E('mixedRegularDate')?.value,regularPayment=E('mixedRegularPayment')?.value;
  if(!c||c.status!=='ABERTA'||!A(c.fulfillmentDates).includes(date))return toast('Selecione a data de entrega da encomenda.');
@@ -2255,9 +2300,9 @@ async function submitMixedOrder(ev){
    '<details class="cx-note" style="font-size:12px"><summary style="font-weight:850;cursor:pointer">Ver condições de entrega e cancelamento</summary><p>Cada pedido será calculado pelo servidor com preços, frete e pagamento independentes. Na entrega pode haver frete em ambos. A encomenda é reservada após confirmação do sinal; o pedido comum segue seu próprio fluxo. O direito legal de arrependimento é respeitado. Em falha parcial, pedidos já registrados serão preservados para evitar duplicidade.</p></details>',
   actions:[{label:'Voltar e revisar',value:false},{label:'Confirmar os dois pedidos',value:true,primary:true}]
  });
- if(!approved)return;
+ if(!approved||!ensureCheckoutIdentity())return;
  const now=new Date().toISOString(),base={
-  cliente:{nome:S(E('cName').value).trim(),telefone:S(E('cPhone').value).trim(),email:S(E('cEmail').value).trim(),cpf:S(E('cCpf').value).trim()},
+  cliente:checkoutCustomer(),
   modalidade:mode,horario:mode==='ENTREGA'?'A combinar':S(E('time')?.value),entrega:mode==='ENTREGA'?address():{},
   observacao:[deliveryWindowNote(mode),S(E('obs').value).trim()].filter(Boolean).join('\n').slice(0,1000),
   lgpd:{consent:true,consentAt:now,policyVersion:S(catalog.loja?.lgpd?.versao||catalog.loja?.lgpd?.policyVersion||'1.0'),purpose:'CADASTRO_PEDIDO_ENTREGA_CONTATO'}
@@ -2340,6 +2385,7 @@ async function submitMixedOrder(ev){
 async function submitOrder(ev){
   ev.preventDefault();
   E('checkoutResult').innerHTML='';
+  if(!ensureCheckoutIdentity())return;
   // O link de prévia não envia pedidos: ofereça saída clara para a loja real sem apagar o carrinho.
   if(PAYMENT_UI_PREVIEW){
     const liveUrl=new URL(location.href);
@@ -2447,13 +2493,10 @@ async function submitOrder(ev){
     if(!accepted)return;
   }
   const now=new Date().toISOString();
+  if(!ensureCheckoutIdentity())return;
+  if(!paymentOptionsFor(mode).includes(E('payment').value))return toast('Confira a forma de pagamento e confirme novamente.');
   const body={
-    cliente:{
-      nome:S(E('cName').value).trim(),
-      telefone:S(E('cPhone').value).trim(),
-      email:S(E('cEmail').value).trim(),
-      cpf:S(E('cCpf').value).trim()
-    },
+    cliente:checkoutCustomer(),
     modalidade:mode,
     ...(seasonalCampaignId?{encomendaSazonal:{campanhaId:seasonalCampaignId,incluirProdutosComuns:mixedOrderMode==='ENCOMENDA_UNICA'&&seasonalCartParts().regular.length>0}}:{}),
     dataAtendimento:E('date').value,
@@ -2616,6 +2659,7 @@ async function recoverOrdersForm(){
     const phone=S(E('recoverPhone').value).trim();
     const code=S(E('recoverCode').value).trim();
     const out=E('recoverOrdersResult');
+    if(!confirmedCustomer||normalizePhone(phone)!==confirmedCustomer.phone){out.textContent='Use o WhatsApp confirmado na entrada. Para consultar outro cliente, volte à entrada da loja.';return;}
     out.innerHTML='<div class="cx-note">Buscando seus pedidos…</div>';
     try{
       const r=await api('/api/v1/public/store/'+encodeURIComponent(STORE)+'/orders/history-recover',{
@@ -2625,7 +2669,7 @@ async function recoverOrdersForm(){
       saveCustomerHistory(r.session,{...r,phone});
       mergeHistoryOrders(r.orders||[]);
       const recovered=[...A(r.orders)].sort((a,b)=>S(b.criadoEm||b.createdAt).localeCompare(S(a.criadoEm||a.createdAt)))[0];
-      if(recovered?.cliente)saveCustomerProfileFromBody({...recovered,cliente:{...customerProfile(),...recovered.cliente}});
+      if(recovered?.cliente&&normalizePhone(recovered.cliente.telefone)===confirmedCustomer?.phone)saveCustomerProfileFromBody({...recovered,cliente:{...customerProfile(),...recovered.cliente,nome:confirmedCustomer.name,telefone:confirmedCustomer.phone}});
       const old=customerProfile();
       writeJson(CUSTOMER_PROFILE_KEY,{...old,telefone:phone,updatedAt:new Date().toISOString()});
       if(E('cPhone'))E('cPhone').value=formatPhone(phone);
