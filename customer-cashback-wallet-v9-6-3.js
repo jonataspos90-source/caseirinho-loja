@@ -5,24 +5,16 @@ window.__CASEIRINHO_CUSTOMER_CASHBACK_WALLET_963__=true;
 const CFG=window.CASEIRINHO_CONFIG||{};
 const API=String(CFG.apiUrl||'').replace(/\/+$/,'');
 const STORE=String(new URLSearchParams(location.search).get('empresa')||new URLSearchParams(location.search).get('loja')||CFG.storeSlug||'caseirinho').trim().toLowerCase();
-const CASHBACK_KEY='john_store_'+STORE+'_cashback_v1';
+const core=()=>window.CaseirinhoCashback960;
 const S=v=>String(v??'');
 const N=v=>Number(v)||0;
 const money=v=>N(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const phone=v=>{let d=S(v).replace(/\D/g,'');if(d.startsWith('55')&&d.length>11)d=d.slice(2);return d.slice(-11)};
 const doc=v=>S(v).replace(/\D/g,'');
 
-function readState(){try{return JSON.parse(localStorage.getItem(CASHBACK_KEY)||'null')}catch(_){return null}}
-function saveState(next){try{localStorage.setItem(CASHBACK_KEY,JSON.stringify(next))}catch(_){}updateNavAmount(next)}
-function currentIdentity(){
-  const st=readState()||{};
-  return{
-    phone:phone(document.getElementById('cPhone')?.value||st.phone),
-    cpf:doc(document.getElementById('cCpf')?.value||st.cpf),
-    name:S(document.getElementById('cName')?.value||st.name).trim()
-  };
-}
-function validIdentity(c){return phone(c?.phone).length>=10||doc(c?.cpf).length>=11}
+function readState(){return core()?.readState?.()||null}
+function currentIdentity(){return core()?.customer?.()||{phone:'',cpf:'',name:''}}
+function validIdentity(c){return phone(c?.phone).length===11&&phone(c.phone)===currentIdentity().phone}
 function maskPhone(v){const d=phone(v);if(d.length<10)return d;const ddd=d.slice(0,2),a=d.slice(2,-4),b=d.slice(-4);return `(${ddd}) ${a}-${b}`}
 function formatCpf(v){const d=doc(v).slice(0,11);return d.replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d{1,2})$/,'$1-$2')}
 
@@ -68,7 +60,7 @@ function mountNav(){
 
 function updateNavAmount(st=readState()){
   const btn=document.getElementById('navCashback'),tag=document.getElementById('cashbackWallet963NavValue');if(!btn||!tag)return;
-  const available=Math.max(0,N(st?.available));
+  const available=validIdentity(currentIdentity())&&st?.phone===currentIdentity().phone?Math.max(0,N(st?.available)):0;
   if(st?.enabled!==false&&available>0){btn.classList.add('has-balance');tag.textContent=money(available).replace(/\s/g,' ')}
   else{btn.classList.remove('has-balance');tag.textContent=''}
 }
@@ -85,14 +77,13 @@ function mountOverlay(){
       <div class="cashback-wallet-balance" id="cashbackWallet963Balance" hidden><small>Saldo disponível</small><strong id="cashbackWallet963BalanceValue">R$ 0,00</strong></div>
       <div class="cashback-wallet-details" id="cashbackWallet963Details" hidden></div>
       <div class="cashback-wallet-form">
-        <label>WhatsApp<input id="cashbackWallet963Phone" inputmode="tel" autocomplete="tel" placeholder="(11) 99999-9999"></label>
-        <label>CPF (opcional)<input id="cashbackWallet963Cpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00"></label>
+        <label>WhatsApp identificado na entrada<input id="cashbackWallet963Phone" readonly autocomplete="off" placeholder="Confirme seu WhatsApp na entrada"></label>
       </div>
       <div class="cashback-wallet-actions">
         <button type="button" class="cashback-wallet-consult" id="cashbackWallet963Consult">Consultar saldo</button>
         <button type="button" class="cashback-wallet-refresh" id="cashbackWallet963Refresh" hidden>Atualizar</button>
       </div>
-      <div class="cashback-wallet-status" id="cashbackWallet963Status">Informe seu WhatsApp ou CPF para consultar.</div>
+      <div class="cashback-wallet-status" id="cashbackWallet963Status">Confirme seu WhatsApp na entrada da loja para consultar.</div>
       <div class="cashback-wallet-rule">O cashback é consultado diretamente no ERP. Quando houver cupom de desconto aplicado, o cashback continua visível aqui, mas não é cumulativo com o cupom no mesmo pedido.</div>
     </section>`;
   document.body.appendChild(ov);
@@ -101,10 +92,7 @@ function mountOverlay(){
   ov.addEventListener('click',e=>{if(e.target===ov)close()});
   document.getElementById('cashbackWallet963Consult').onclick=()=>lookupFromForm();
   document.getElementById('cashbackWallet963Refresh').onclick=()=>lookupFromForm(true);
-  const p=document.getElementById('cashbackWallet963Phone');
-  const cpf=document.getElementById('cashbackWallet963Cpf');
-  p.addEventListener('input',()=>{const d=phone(p.value);p.value=d.length>2?maskPhone(d):d});
-  cpf.addEventListener('input',()=>{cpf.value=formatCpf(cpf.value)});
+
 }
 
 function setStatus(text,type=''){
@@ -123,52 +111,46 @@ function renderBalance(data,identity){
     <div class="cashback-wallet-detail"><span>Percentual vigente</span><b>${N(data.percentage).toLocaleString('pt-BR')}%</b></div>
     <div class="cashback-wallet-detail"><span>Identificação</span><b>${identity.phone?maskPhone(identity.phone):'CPF informado'}</b></div>`;
   details.hidden=false;if(refresh)refresh.hidden=false;
-  const old=readState()||{};
-  const hasActive=old.reservationId&&old.status==='ACTIVE';
-  saveState({...old,enabled:data.enabled!==false,phone:identity.phone||old.phone,cpf:identity.cpf||old.cpf,available,balance:total,reserved,percentage:N(data.percentage),maxRedemptionPercent:N(data.maxRedemptionPercent)||old.maxRedemptionPercent||100,...(hasActive?{reservationId:old.reservationId,reservedAmount:old.reservedAmount,expiresAt:old.expiresAt,status:old.status,orderRef:old.orderRef}:{}),checkedAt:new Date().toISOString()});
   setStatus(available>0?'Saldo atualizado diretamente pelo ERP.':'Você ainda não possui cashback disponível.','ok');
 }
 
-async function lookupBalance(identity){
-  if(!validIdentity(identity))throw new Error('Informe um WhatsApp válido ou CPF para consultar.');
-  if(!API)throw new Error('Serviço de cashback indisponível.');
-  const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),9000);
-  try{
-    const r=await fetch(API+'/api/v1/public/store/'+encodeURIComponent(STORE)+'/cashback/balance?_t='+Date.now(),{method:'POST',cache:'no-store',signal:ctl.signal,headers:{'Content-Type':'application/json','Cache-Control':'no-cache'},body:JSON.stringify({phone:phone(identity.phone),cpf:doc(identity.cpf),name:S(identity.name).trim()})});
-    let data={};try{data=await r.json()}catch(_){}
-    if(!r.ok)throw new Error(data.error||('Não foi possível consultar o cashback (HTTP '+r.status+').'));
-    return data;
-  }catch(e){if(e?.name==='AbortError')throw new Error('A consulta demorou mais que o esperado. Tente novamente.');throw e}
-  finally{clearTimeout(timer)}
+function clearBalance(){
+  const el=document.getElementById('cashbackWallet963Balance'),value=document.getElementById('cashbackWallet963BalanceValue'),details=document.getElementById('cashbackWallet963Details'),refresh=document.getElementById('cashbackWallet963Refresh');
+  if(el)el.hidden=true;if(value)value.textContent='R$ 0,00';if(details){details.hidden=true;details.innerHTML=''}if(refresh)refresh.hidden=true;
 }
-
+async function lookupBalance(identity=currentIdentity()){
+  if(!validIdentity(identity))throw new Error('Confirme seu WhatsApp na entrada da loja.');
+  const data=await core()?.queryBalance?.(true);
+  if(!validIdentity(identity))throw new Error('A identificação mudou. Consulte novamente.');
+  if(!data)throw new Error('Não foi possível confirmar o saldo de cashback agora.');
+  return data;
+}
 async function lookupFromForm(){
-  const identity={phone:phone(document.getElementById('cashbackWallet963Phone')?.value),cpf:doc(document.getElementById('cashbackWallet963Cpf')?.value),name:S(document.getElementById('cName')?.value).trim()};
-  setStatus('Consultando seu cashback...','loading');
-  try{const data=await lookupBalance(identity);renderBalance(data,identity)}catch(e){setStatus(e.message||'Não foi possível consultar agora.','err')}
+  const identity=currentIdentity();
+  clearBalance();setStatus('Consultando seu cashback...','loading');
+  try{const data=await lookupBalance(identity);if(validIdentity(identity))renderBalance(data,identity)}
+  catch(e){if(validIdentity(identity))setStatus(e.message||'Não foi possível consultar agora.','err')}
 }
-
+function refreshView(){
+  const identity=currentIdentity(),st=readState(),p=document.getElementById('cashbackWallet963Phone');
+  if(p)p.value=maskPhone(identity.phone);
+  updateNavAmount(st);
+  clearBalance();
+  if(st&&validIdentity(identity))renderBalance(st,identity);
+  else setStatus(validIdentity(identity)?'Consulte o saldo atualizado do seu WhatsApp.':'Confirme seu WhatsApp na entrada da loja para consultar.');
+}
 function openWallet(){
   mountOverlay();
-  const ov=document.getElementById('cashbackWallet963Overlay'),p=document.getElementById('cashbackWallet963Phone'),cpf=document.getElementById('cashbackWallet963Cpf');
-  const identity=currentIdentity();
-  if(p&&!p.value&&identity.phone)p.value=maskPhone(identity.phone);
-  if(cpf&&!cpf.value&&identity.cpf)cpf.value=formatCpf(identity.cpf);
+  const ov=document.getElementById('cashbackWallet963Overlay');
   ov.classList.add('open');ov.setAttribute('aria-hidden','false');
-  const st=readState();
-  if(st?.enabled!==false&&(N(st?.balance)>0||N(st?.available)>=0)&&st?.checkedAt){renderBalance({enabled:st.enabled,available:st.available,balance:st.balance,reserved:st.reserved,percentage:st.percentage,maxRedemptionPercent:st.maxRedemptionPercent},identity)}
-  else setStatus('Informe seu WhatsApp ou CPF para consultar.','');
+  refreshView();
+  if(validIdentity(currentIdentity()))void lookupFromForm();
 }
-
 function syncWithCashbackState(){
   updateNavAmount(readState());
-  window.addEventListener('storage',e=>{if(e.key===CASHBACK_KEY)updateNavAmount(readState())});
-  const phoneInput=document.getElementById('cPhone'),cpfInput=document.getElementById('cCpf');
-  const refresh=()=>setTimeout(()=>updateNavAmount(readState()),50);
-  phoneInput?.addEventListener('blur',refresh);cpfInput?.addEventListener('blur',refresh);
-  setInterval(()=>updateNavAmount(readState()),5000);
+  window.addEventListener('caseirinho:cashback-changed',refreshView);
+  for(const event of ['caseirinho:customer-identified'])window.addEventListener(event,()=>Promise.resolve().then(refreshView));
 }
-
 function init(){injectStyle();mountNav();mountOverlay();syncWithCashbackState()}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 window.CaseirinhoCashbackWallet963={open:openWallet,lookupBalance,updateNavAmount};

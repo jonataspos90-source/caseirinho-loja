@@ -4,7 +4,9 @@ if(window.__CASEIRINHO_CASHBACK_960__)return;window.__CASEIRINHO_CASHBACK_960__=
 const CFG=window.CASEIRINHO_CONFIG||{};
 const API=String(CFG.apiUrl||'').replace(/\/+$/,'');
 const STORE=String(new URLSearchParams(location.search).get('empresa')||new URLSearchParams(location.search).get('loja')||CFG.storeSlug||'caseirinho').trim().toLowerCase();
-const KEY='john_store_'+STORE+'_cashback_v1';
+const LEGACY_KEY='john_store_'+STORE+'_cashback_v1';
+let confirmedPhone='',state=null,identityVersion=0,queryVersion=0,reserving=false;
+try{localStorage.removeItem(LEGACY_KEY)}catch(_){} // Não reutilizar saldos ou reservas sem identificação.
 const previousFetch=window.fetch.bind(window);
 
 const S=v=>String(v??'');
@@ -14,18 +16,23 @@ const money=v=>N(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const phone=v=>{let d=S(v).replace(/\D/g,'');if(d.startsWith('55')&&d.length>11)d=d.slice(2);return d.slice(-11)};
 const doc=v=>S(v).replace(/\D/g,'');
 function parseMoney(v){const s=S(v).replace(/\s/g,'').replace(/R\$/gi,'').replace(/\./g,'').replace(',','.').replace(/[^0-9.-]/g,'');const n=Number(s);return Number.isFinite(n)?n:0}
-function readState(){try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch(_){return null}}
-function saveState(v){try{localStorage.setItem(KEY,JSON.stringify(v))}catch(_){}renderAll()}
-function removeState(){try{localStorage.removeItem(KEY)}catch(_){}renderAll()}
-function customer(){return{phone:phone(document.getElementById('cPhone')?.value),cpf:doc(document.getElementById('cCpf')?.value),name:S(document.getElementById('cName')?.value).trim()}}
-function validIdentity(c=customer()){return c.phone.length>=10||c.cpf.length>=11}
+function customer(){
+  const current=phone(document.getElementById('cPhone')?.value);
+  return{phone:confirmedPhone&&current===confirmedPhone?current:'',cpf:'',name:S(document.getElementById('cName')?.value).trim()};
+}
+function validIdentity(c=customer()){return c.phone.length===11&&c.phone===confirmedPhone}
+function belongs(st,c=customer()){return !!st&&validIdentity(c)&&st.phone===c.phone}
+function readState(){return belongs(state)?state:null}
+function notifyState(){renderAll();window.CaseirinhoCashbackWallet963?.updateNavAmount?.(readState());window.dispatchEvent(new CustomEvent('caseirinho:cashback-changed'))}
+function saveState(v){if(!belongs(v))return;state=v;notifyState()}
+function removeState(){state=null;notifyState()}
 function newOrderRef(){try{return 'cashback-'+crypto.randomUUID()}catch(_){return 'cashback-'+Date.now()+'-'+Math.random().toString(36).slice(2)}}
 function couponDiscount(){const row=document.getElementById('coupon958DiscountRow');if(!row||row.hidden)return 0;return Math.max(0,parseMoney(document.getElementById('coupon958DiscountValue')?.textContent||''))}
 function subtotal(){return Math.max(0,parseMoney(document.getElementById('subtotal')?.textContent||''))}
 function eligibleProducts(){return round2(Math.max(0,subtotal()-couponDiscount()))}
 function shipping(){const el=document.getElementById('shipping'),txt=S(el?.textContent);return{pending:/cot|pend/i.test(txt),value:parseMoney(txt)}}
 function expired(st){return !!(st?.expiresAt&&new Date(st.expiresAt).getTime()<=Date.now())}
-function activeReservation(st=readState()){return !!(st?.reservationId&&st.status==='ACTIVE'&&!expired(st)&&N(st.reservedAmount)>0)}
+function activeReservation(st=readState()){return !!(belongs(st)&&st.reservationId&&st.status==='ACTIVE'&&!expired(st)&&N(st.reservedAmount)>0)}
 function effectiveUse(st=readState()){return activeReservation(st)?round2(Math.min(N(st.reservedAmount),eligibleProducts())):0}
 function setStatus(text,type=''){const el=document.getElementById('cashback960Status');if(!el)return;el.className='cashback960-status '+type;el.textContent=text}
 
@@ -68,7 +75,7 @@ function mount(){
 function renderBox(){
   const box=document.getElementById('cashback960Box');if(!box)return;
   const st=readState(),balance=document.getElementById('cashback960Balance'),actions=document.getElementById('cashback960Actions');
-  if(!st||st.enabled===false||(!N(st.available)&&!activeReservation(st))){box.classList.remove('show');return}
+  if(!st||st.enabled===false||(!N(st.available)&&!activeReservation(st))){box.classList.remove('show');balance.textContent='';actions.innerHTML='';return}
   box.classList.add('show');
   if(activeReservation(st)){
     const use=effectiveUse(st);
@@ -100,51 +107,90 @@ function renderTotals(){
 }
 function renderAll(){mount();renderBox();renderTotals()}
 
-let queryTimer=0,lastIdentity='';
+let queryTimer=0,lastIdentity='',pendingQuery=null;
 async function queryBalance(force=false){
-  const c=customer();if(!validIdentity(c))return;
-  const key=c.phone+'|'+c.cpf;if(!force&&key===lastIdentity)return;lastIdentity=key;
+  const c=customer();if(!validIdentity(c))return null;
+  const key=c.phone,epoch=identityVersion;
+  if(pendingQuery?.key===key&&pendingQuery.epoch===epoch)return pendingQuery.promise;
+  if(!force&&key===lastIdentity&&readState())return readState();
+  const seq=++queryVersion;
+  const current=()=>seq===queryVersion&&epoch===identityVersion&&customer().phone===key;
   mount();setStatus('Consultando seu cashback...','loading');
-  try{
-    const data=await api('/api/v1/public/store/'+encodeURIComponent(STORE)+'/cashback/balance',{method:'POST',body:JSON.stringify(c)});
-    const old=readState();
-    if(old&&activeReservation(old)&&old.phone===c.phone){renderAll();return}
-    if(!data.enabled){removeState();return}
-    saveState({enabled:true,phone:c.phone,cpf:c.cpf,available:N(data.available),balance:N(data.balance),reserved:N(data.reserved),percentage:N(data.percentage),maxRedemptionPercent:N(data.maxRedemptionPercent)||100,status:'BALANCE',declined:old?.phone===c.phone&&old?.cpf===c.cpf&&old?.declined===true,checkedAt:new Date().toISOString()});
-    setStatus(N(data.available)>0?'Saldo confirmado pelo ERP.':'Você ainda não possui cashback disponível.','ok');
-  }catch(e){
-    console.warn('[CASHBACK 9.6.0] saldo indisponível',e);removeState();mount();
-    const box=document.getElementById('cashback960Box');if(box){box.classList.add('show');document.getElementById('cashback960Balance').textContent='Cashback temporariamente indisponível.';document.getElementById('cashback960Actions').innerHTML=''}
-    setStatus('Sem comunicação com o ERP, o uso de cashback fica bloqueado para evitar divergência de saldo.','warn');
-  }
+  const promise=(async()=>{
+    try{
+      const data=await api('/api/v1/public/store/'+encodeURIComponent(STORE)+'/cashback/balance',{method:'POST',body:JSON.stringify(c)});
+      if(!current())return null;
+      const old=readState();
+      lastIdentity=key;
+      if(!data.enabled){removeState();return null}
+      if(activeReservation(old)){renderAll();return old}
+      const next={enabled:true,phone:key,cpf:'',available:N(data.available),balance:N(data.balance),reserved:N(data.reserved),percentage:N(data.percentage),maxRedemptionPercent:N(data.maxRedemptionPercent)||100,status:'BALANCE',declined:old?.declined===true,checkedAt:new Date().toISOString()};
+      saveState(next);
+      setStatus(N(data.available)>0?'Saldo confirmado pelo ERP.':'Você ainda não possui cashback disponível.','ok');
+      return next;
+    }catch(e){
+      if(!current())return null;
+      console.warn('[CASHBACK 9.6.0] saldo indisponível',e);
+      if(!activeReservation())removeState();
+      setStatus('Sem comunicação com o ERP, o uso de cashback fica bloqueado para evitar divergência de saldo.','warn');
+      return null;
+    }finally{if(pendingQuery?.seq===seq)pendingQuery=null}
+  })();
+  pendingQuery={key,epoch,seq,promise};
+  return promise;
 }
+async function releaseRemote(st){
+  if(!st?.reservationId||!st.orderRef)return;
+  await api('/api/v1/public/store/'+encodeURIComponent(STORE)+'/cashback/reservations/'+encodeURIComponent(st.reservationId)+'/release',{method:'POST',body:JSON.stringify({orderRef:st.orderRef})});
+}
+function identify(event){
+  const p=phone(event.detail?.phone);
+  if(event.detail?.consent!==true||p.length!==11)return;
+  const old=state;
+  if(p!==confirmedPhone){
+    identityVersion++;queryVersion++;pendingQuery=null;lastIdentity='';confirmedPhone=p;removeState();
+    if(old?.reservationId&&old.status==='ACTIVE')releaseRemote(old).catch(()=>{});
+  }
+  // A entrada define os campos do checkout e só então o saldo é consultado.
+  Promise.resolve().then(()=>queryBalance(true));
+}
+window.addEventListener('caseirinho:customer-identified',identify);
 
 async function reserveCashback(){
-  const st=readState(),c=customer();if(!st||N(st.available)<=0||!validIdentity(c))return;
+  const st=readState(),c=customer();if(reserving||!st||N(st.available)<=0||!validIdentity(c))return;
+  const epoch=identityVersion;
   const orderAmount=eligibleProducts();if(orderAmount<=0)return setStatus('Adicione produtos ao carrinho antes de usar o cashback.','warn');
   const maxByOrder=round2(orderAmount*(N(st.maxRedemptionPercent)||100)/100),wanted=round2(Math.min(N(st.available),maxByOrder));
   if(wanted<=0)return setStatus('Não há valor elegível para usar nesta compra.','warn');
   setStatus('Reservando seu cashback no ERP...','loading');
   const orderRef=st.orderRef||newOrderRef();
+  reserving=true;
   try{
     const data=await api('/api/v1/public/store/'+encodeURIComponent(STORE)+'/cashback/reservations',{method:'POST',body:JSON.stringify({...c,amount:wanted,orderAmount,orderRef,idempotencyKey:'STORE:'+orderRef})});
-    saveState({...st,...c,orderRef,reservationId:data.reservationId,reservedAmount:N(data.amount),expiresAt:data.expiresAt,status:'ACTIVE',declined:false});
+    const next={...st,...c,orderRef,reservationId:data.reservationId,reservedAmount:N(data.amount),expiresAt:data.expiresAt,status:'ACTIVE',declined:false};
+    if(epoch!==identityVersion||!belongs(next)){await releaseRemote(next).catch(()=>{});return}
+    queryVersion++;pendingQuery=null;
+    saveState(next);
     setStatus('Cashback reservado. O desconto será confirmado ao finalizar o pedido.','ok');
   }catch(e){
+    if(epoch!==identityVersion||!validIdentity(c))return;
     console.warn('[CASHBACK 9.6.0] reserva recusada',e);setStatus(e.message||'Não foi possível reservar o cashback.','err');
     await queryBalance(true).catch(()=>{});
-  }
+  }finally{reserving=false}
 }
 
 async function releaseReservation(){
   const st=readState();if(!st?.reservationId){removeState();return}
+  const epoch=identityVersion;
   setStatus('Liberando a reserva...','loading');
   try{
-    await api('/api/v1/public/store/'+encodeURIComponent(STORE)+'/cashback/reservations/'+encodeURIComponent(st.reservationId)+'/release',{method:'POST',body:JSON.stringify({orderRef:st.orderRef})});
+    await releaseRemote(st);
+    if(epoch!==identityVersion||!belongs(st))return;
     removeState();lastIdentity='';
     await queryBalance(true);
     setStatus('Cashback não será usado nesta compra. Saldo reconfirmado pelo ERP.','');
   }catch(e){
+    if(epoch!==identityVersion||!belongs(st))return;
     console.warn('[CASHBACK 9.6.0] liberação não confirmada',e);
     removeState();lastIdentity='';mount();
     setStatus('Não foi possível confirmar a liberação agora. O saldo será reconferido pelo ERP antes de qualquer novo uso.','warn');
@@ -154,8 +200,7 @@ async function releaseReservation(){
 function watchCustomer(){
   const p=document.getElementById('cPhone'),cpf=document.getElementById('cCpf'),name=document.getElementById('cName');
   const onChange=()=>{
-    const c=customer(),st=readState();
-    if(st&&activeReservation(st)&&st.phone&&c.phone!==st.phone){releaseReservation().catch(()=>{});lastIdentity=''}
+    if(!validIdentity()){queryVersion++;pendingQuery=null;renderAll();window.CaseirinhoCashbackWallet963?.updateNavAmount?.(null)}
     clearTimeout(queryTimer);queryTimer=setTimeout(()=>queryBalance(false),550);
   };
   p?.addEventListener('input',onChange);p?.addEventListener('blur',()=>queryBalance(true));
@@ -169,12 +214,15 @@ function watchTotals(){
   obs.observe(totals,{childList:true,characterData:true,subtree:true});
 }
 
-function stateForOrder(){const st=readState();if(!activeReservation(st))return null;const c=customer();if(st.phone&&c.phone!==st.phone)return null;return st}
+function stateForOrder(opt){const st=readState();if(!activeReservation(st))return null;
+  try{const order=JSON.parse(opt.body||'{}');if(phone(order.cliente?.telefone)!==st.phone)return null}catch(_){return null}
+  return st;
+}
 window.fetch=async function(input,opt={}){
   const method=S(opt?.method||(input instanceof Request?input.method:'GET')).toUpperCase();
   const raw=typeof input==='string'?input:input?.url;let url;try{url=new URL(raw,location.href)}catch(_){return previousFetch(input,opt)}
   const orderPath=new RegExp('/api/v1/public/store/'+STORE.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'/orders/?$','i');
-  const cashback=method==='POST'&&orderPath.test(url.pathname)?stateForOrder():null;
+  const cashback=method==='POST'&&orderPath.test(url.pathname)?stateForOrder(opt):null;
   const response=await previousFetch(input,opt);
   if(!cashback||!response.ok){if(response.ok&&method==='POST'&&orderPath.test(url.pathname)){const st=readState();if(st?.declined)saveState({...st,declined:false})}return response;}
   try{
@@ -182,7 +230,7 @@ window.fetch=async function(input,opt={}){
     const r=await previousFetch(API+'/api/v1/public/store/'+encodeURIComponent(STORE)+'/orders/'+encodeURIComponent(created.id)+'/cashback/confirm?_t='+Date.now(),{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','Cache-Control':'no-cache'},body:JSON.stringify({token:created.publicToken,reservationId:cashback.reservationId})});
     let data={};try{data=await r.json()}catch(_){}
     if(!r.ok){setStatus(data.error||'O cashback não pôde ser confirmado. O pedido foi criado sem baixa do benefício.','err');return response}
-    removeState();lastIdentity='';
+    if(readState()?.reservationId===cashback.reservationId){removeState();lastIdentity=''}
     const body={...created,...data,total:N(data.total),cashback:{used:N(data.cashbackUsed),available:N(data.available),generatedEstimate:N(data.cashbackGeneratedEstimate),percentage:N(data.percentage)}};
     const headers=new Headers(response.headers);headers.set('Content-Type','application/json');headers.delete('content-length');
     return new Response(JSON.stringify(body),{status:response.status,statusText:response.statusText,headers});
@@ -191,5 +239,5 @@ window.fetch=async function(input,opt={}){
 
 function init(){mount();watchCustomer();watchTotals();renderAll()}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else setTimeout(init,0);
-window.CaseirinhoCashback960={queryBalance,reserveCashback,releaseReservation,renderTotals,readState,effectiveUse};
+window.CaseirinhoCashback960={queryBalance,reserveCashback,releaseReservation,renderTotals,readState,effectiveUse,customer};
 })();

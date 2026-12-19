@@ -2468,13 +2468,16 @@ async function submitOrder(ev){
   // Não presume renúncia ao direito legal de arrependimento.
   if(seasonalCampaignId&&!ownBonus()){
     const c=selectedSeasonalCampaign();
-    const amount=seasonalPricing(cart).subtotal;
+    const pricing=seasonalPricing(cart);
+    const amount=pricing.subtotal;
     const freight=mode==='ENTREGA'?freightInfo():{pending:false,value:0};
     const total=amount+(freight.pending?0:N(freight.value));
     const split=seasonalSplit(total);
     const itemLines=cart.map(x=>{
       const p=c?.products?.find(p=>S(p.id)===S(x.produtoId))||cartFindProduct(x.produtoId);
-      return '<li>'+esc(N(x.quantidade)+' × '+S(p?.name||p?.nome||x.nome||'Produto'))+' — '+money(N(x.quantidade)*N(p?.price))+'</li>';
+      const line=pricing.lines.get(S(x.produtoId));
+      const lineTotal=line?.total??roundMoney(N(x.quantidade)*N(x.precoUnitario));
+      return '<li>'+esc(N(x.quantidade)+' × '+S(p?.name||p?.nome||x.nome||'Produto'))+' — '+money(lineTotal)+'</li>';
     }).join('');
     const accepted=await customerDialog({
       title:'Revise e aceite sua encomenda',icon:'🎄',locked:true,
