@@ -217,6 +217,31 @@ body.customer-identification-required #ceiaLauncher{display:none!important}
 @media(max-width:600px){#ceiaDialog{width:100vw;max-width:100vw;max-height:94dvh;margin:auto 0 0;border-radius:18px 18px 0 0}#ceiaDialog .ceia-scroll{max-height:calc(94dvh - 80px)}#ceiaLauncher{bottom:calc(96px + env(safe-area-inset-bottom,0px))}}
 </style>
 <style id="p0-pedido-100080">.product-card .actions .add-btn[hidden],#checkout #date[hidden],#checkout #time[hidden],#checkout #validServiceDate[hidden],#checkout #pickupSlots[hidden]{display:none!important}.caseirinho-card-quantity button{touch-action:manipulation}#validServiceDate,#pickupSlots{width:100%;min-height:44px;font-size:16px}</style>
+  <style id="caseirinho-recesso-2026">
+    .caseirinho-holiday-notice{display:none}
+    html.caseirinho-holiday-active .caseirinho-holiday-notice{display:block;box-sizing:border-box;background:#fff4e5;color:#552332;border:1px solid #e3bc77;border-left:4px solid #7b1438;border-radius:14px;padding:13px 16px;line-height:1.45}
+    .caseirinho-holiday-notice strong{display:block;color:#7b1438;font-size:16px;margin-bottom:4px}
+    .caseirinho-holiday-notice p{margin:0;font-size:14px}
+    #caseirinhoHolidayIdentity{margin:0 0 15px;text-align:left}
+    #caseirinhoHolidayStore{width:calc(100% - 28px);max-width:1120px;margin:12px auto}
+    html.caseirinho-holiday-active #storeHoursBanner{display:none!important}
+  </style>
+  <script id="caseirinho-recesso-periodo-2026">
+    (function(){
+      const params=new URLSearchParams(location.search);
+      const store=String(params.get('empresa')||params.get('loja')||'caseirinho').trim().toLowerCase();
+      if(store!=='caseirinho')return;
+      const start=Date.parse('2026-12-28T00:00:00-03:00');
+      const end=Date.parse('2027-01-05T00:00:00-03:00');
+      function update(){
+        const now=Date.now();
+        document.documentElement.classList.toggle('caseirinho-holiday-active',now>=start&&now<end);
+      }
+      update();
+      document.addEventListener('visibilitychange',update);
+      if(Date.now()<end)setInterval(update,60000);
+    })();
+  </script>
 </head>
 <body class="customer-identification-required">
   <section id="customerIdentityGate" role="dialog" aria-modal="true" aria-labelledby="identityTitle" aria-describedby="identityIntro">
@@ -225,6 +250,7 @@ body.customer-identification-required #ceiaLauncher{display:none!important}
       <p class="identity-eyebrow">Bem-vindo ao Caseirinho</p>
       <h1 id="identityTitle">Antes de escolher<br>suas delícias…</h1>
       <p class="identity-intro" id="identityIntro">Informe ou confirme seu nome e WhatsApp para entrar no cardápio.</p>
+      <aside id="caseirinhoHolidayIdentity" class="caseirinho-holiday-notice" aria-label="Aviso de recesso"><strong>✨ Recesso de fim de ano</strong><p>Estaremos em recesso de <b>28/12 a 04/01</b>. Retornaremos em 05/01. Agradecemos o carinho e desejamos a todos um Feliz 2027! 💚</p></aside>
       <form id="customerIdentityForm" novalidate>
         <label for="identityName">Seu nome</label>
         <input id="identityName" name="nome" required minlength="2" maxlength="160" autocomplete="name" placeholder="Como podemos chamar você?">
@@ -256,6 +282,7 @@ body.customer-identification-required #ceiaLauncher{display:none!important}
       </div>
     </div>
   </header>
+  <aside id="caseirinhoHolidayStore" class="caseirinho-holiday-notice" aria-label="Aviso de recesso"><strong>✨ Recesso de fim de ano</strong><p>Estaremos em recesso de <b>28/12 a 04/01</b>. Retornaremos em 05/01. Agradecemos o carinho e desejamos a todos um Feliz 2027! 💚</p></aside>
 
   <main>
     <section class="seasonal-banner" id="seasonalBanner" hidden aria-label="Encomendas sazonais">
