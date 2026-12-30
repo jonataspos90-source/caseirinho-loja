@@ -3,7 +3,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const tabs=['inicio','cardapio','ofertas','blackfriday','encomendas','presentes'];
-const names={inicio:'Início',cardapio:'Cardápio',presentes:'Presentes',ofertas:'Ofertas',blackfriday:'Black Friday',encomendas:'Encomendas'};
+const names={inicio:'Início',cardapio:'Cardápio',presentes:'Presentes',ofertas:'Ofertas',blackfriday:'Black Friday',encomendas:'Pratos Típicos'};
 const BEAUTY_URL='https://beauty-app-api-production.up.railway.app/';
 let current='inicio',lastBF=false,customImages={},seasonalJumpPending=false;
 let giftItems=[],giftStatus='loading',giftCheckedAt=0,giftLoading=false,giftOffset=0;
@@ -28,10 +28,10 @@ const cards=[
  {key:'cardapio',eyebrow:'FEITO COM CARINHO',title:'Nosso cardápio',subtitle:'Massas, salgados e receitas artesanais',color:'green',emoji:'🍝',words:/lasanha|nhoque|talharim/i},
  {key:'ofertas',eyebrow:'VALE A PENA APROVEITAR',title:'Ofertas & combos',subtitle:'Mais sabores e vantagens no carrinho',color:'gold',emoji:'🥟',words:/empada|panqueca|combo/i},
  {key:'blackfriday',eyebrow:'TEMPO LIMITADO',title:'Black Friday',subtitle:'Descontos especiais da campanha',color:'dark',emoji:'🎁',words:/lasanha|empada/i},
- {key:'encomendas',eyebrow:'OCASIÕES ESPECIAIS',title:'Encomendas',subtitle:'Escolha sua data e reserve com carinho',color:'berry',emoji:'🎄',words:/empadão|lasanha|nhoque/i}
+ {key:'encomendas',eyebrow:'SABORES DA SEMANA',title:'Pratos Típicos',subtitle:'Reserve o prato típico para a data indicada',color:'berry',emoji:'🍲',words:/feijoada/i}
 ];
 function cardImage(card){
- const customized=safePhoto(customImages[card.key]);if(customized)return customized;
+ const customized=safePhoto(customImages[card.key]);if(customized&&card.key!=='encomendas')return customized;
  if(card.key==='encomendas'){
   const photo=$('seasonalPhoto');if(photo&&photo.getAttribute('src'))return safePhoto(photo.getAttribute('src'));
  }
@@ -62,7 +62,7 @@ function shell(){
  if(statusLine){home.after(statusLine);statusLine.classList.add('hub-catalog-status')}
  const nav=document.createElement('nav');nav.id='caseirinhoHubTabs';nav.className='hub-tabs';
  nav.setAttribute('aria-label','Navegação por setores da loja');
- nav.innerHTML=tabs.map(key=>'<button type="button" data-hub-target="'+key+'" aria-pressed="false">'+(key==='inicio'?'⌂ ':key==='cardapio'?'🍝 ':key==='presentes'?'🎁 ':key==='ofertas'?'🔥 ':key==='blackfriday'?'🖤 ':'🎄 ')+names[key]+'</button>').join('');
+ nav.innerHTML=tabs.map(key=>'<button type="button" data-hub-target="'+key+'" aria-pressed="false">'+(key==='inicio'?'⌂ ':key==='cardapio'?'🍝 ':key==='presentes'?'🎁 ':key==='ofertas'?'🔥 ':key==='blackfriday'?'🖤 ':'🍲 ')+names[key]+'</button>').join('');
  document.querySelector('.top')?.insertAdjacentElement('afterend',nav);
  nav.querySelector('[data-hub-target="presentes"]')?.setAttribute('aria-label','Presentes e variedades, último setor');
  document.body.classList.add('caseirinho-hub-enabled');
@@ -264,8 +264,8 @@ function syncTabs(){
   const label=emptySeason.querySelector('[data-hub-seasonal-message]');
   const state=window.CaseirinhoSeasonalBridge?.campaignSummary?.();
   if(label&&!emptySeason.hidden)label.textContent=state?.loading?
-   'Carregando os produtos de Encomendas de Natal...':
-   'O cardápio de encomendas ainda não carregou. Use o botão para tentar novamente.';
+   'Carregando os produtos de Pratos Típicos...':
+   'O cardápio de pratos típicos ainda não carregou. Use o botão para tentar novamente.';
  }
  const bf=activeBF();
  const featured=$('featured');
@@ -299,7 +299,7 @@ function open(key,scroll=true){
    if(!note){
     note=document.createElement('section');note.id='hubSeasonalEmpty';note.className='hub-empty hub-seasonal-empty';
     note.setAttribute('role','status');
-    note.innerHTML='<strong data-hub-seasonal-message>Carregando os produtos de Encomendas de Natal...</strong><button type="button" class="hub-seasonal-retry" data-hub-seasonal-retry>🔄 Tentar novamente</button>';
+    note.innerHTML='<strong data-hub-seasonal-message>Carregando os produtos de Pratos Típicos...</strong><button type="button" class="hub-seasonal-retry" data-hub-seasonal-retry>🔄 Tentar novamente</button>';
     $('caseirinhoShopHub')?.after(note);
    }
    note.hidden=false;

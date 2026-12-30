@@ -406,7 +406,17 @@ function canonicalAvailability(p){
   if(p?.disponibilidadeEfetiva)return norm(p.disponibilidadeEfetiva);
   return norm(p?.disponibilidade||'AMBOS');
 }
+// Local calendar in America/Sao_Paulo; dates are inclusive.
+const reaberturaWindow={pedidoInicio:'2026-12-30',pedidoFim:'2027-01-09',atendimentoInicio:'2027-01-05',atendimentoFim:'2027-01-09'};
+function saleWindow(p){return p?.vigenciaVenda||p?.ecommerce?.vigenciaVenda||(String(p?.id||'').startsWith('caseirinho-reabertura-20270105-')?reaberturaWindow:null);}
+function saleLocalDate(now=new Date()){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);const part=k=>parts.find(x=>x.type===k)?.value;return part('year')+'-'+part('month')+'-'+part('day');}
+function validSaleWindow(w){return ['pedidoInicio','pedidoFim','atendimentoInicio','atendimentoFim'].every(k=>/^\d{4}-\d{2}-\d{2}$/.test(w[k]||''))&&w.pedidoInicio<=w.pedidoFim&&w.atendimentoInicio<=w.atendimentoFim;}
+function isSaleWindowOpen(p,now=new Date()){const w=saleWindow(p),date=saleLocalDate(now);return !w||(validSaleWindow(w)&&date>=w.pedidoInicio&&date<=w.pedidoFim);}
+function isServiceDateAllowed(p,date,now=new Date()){const w=saleWindow(p);return !w||(validSaleWindow(w)&&isSaleWindowOpen(p,now)&&/^\d{4}-\d{2}-\d{2}$/.test(date||'')&&date>=saleLocalDate(now)&&date>=w.atendimentoInicio&&date<=w.atendimentoFim);}
+
+function cartServiceWindowAllowed(iso){return cart.every(i=>{const p=A(catalog.produtos).find(x=>S(x.id)===S(i.produtoId))||{id:i.produtoId};return isServiceDateAllowed(p,iso);});}
 function canBuy(p){
+  if(p&&!isSaleWindowOpen(p))return false;
   // O cache de emergência é apenas para consulta; estoque e preço devem
   // ser confirmados pela API antes de permitir nova compra.
   if(!catalogConnected)return false;
@@ -498,7 +508,7 @@ function validCampaignForProduct(p){
 function visibleCatalogProducts(){
   // A API já esconde itens inativos. Reforce a regra para snapshots antigos
   // e restaurações do PWA: itens inativos não podem aparecer nem nas buscas.
-  return A(catalog.produtos).filter(p=>isRegularMenuProduct(p)&&p?.ativo!==false&&p?.publicado!==false&&
+  return A(catalog.produtos).filter(p=>isSaleWindowOpen(p)&&isRegularMenuProduct(p)&&p?.ativo!==false&&p?.publicado!==false&&
     !['INATIVO','DESATIVADO','ARQUIVADO','EXCLUIDO'].includes(norm(p?.status))&&!!configuredCategory(p));
 }
 function productsForCategory(cat){
@@ -1076,7 +1086,7 @@ function renderSeasonalCheckout(){
  const separateNormalTotal=roundMoney(regularPrice+(regularFreight.pending?0:regularFreight.value));
  const split=seasonalSplit(seasonTotal);
  E('seasonalFinanceSummary').innerHTML=(joined?
-  '🎄 <b>Encomenda única com todos os itens</b><br>Valor previsto: <b>'+money(seasonTotal)+'</b><br>'+
+  '🍲 <b>Encomenda única com todos os itens</b><br>Valor previsto: <b>'+money(seasonTotal)+'</b><br>'+
   '💚 Pagar 50% de sinal via PIX: <b>'+money(split.deposit)+'</b><br>'+
   '📦 Saldo na entrega/retirada: <b>'+money(split.balance)+'</b><br>'+
   '<small>Uma encomenda, uma numeração e um único frete (quando houver). O total será confirmado pelo servidor.</small>':
@@ -1100,7 +1110,7 @@ function renderSeasonalCheckout(){
   const methods=paymentOptionsForRegular();
   mixedOptions.innerHTML=
    '<div class="caseirinho-mixed-choice"><b>🛒 Como deseja finalizar os dois tipos de produto?</b>'+
-   '<label><input type="radio" name="mixedOrderChoice" value="ENCOMENDA_UNICA"'+(joined?' checked':'')+'> <span><strong>🎄 Tudo como UMA encomenda</strong><small>Todos os produtos para a data especial, 1 pedido e 50% de sinal sobre o total.</small></span></label>'+
+   '<label><input type="radio" name="mixedOrderChoice" value="ENCOMENDA_UNICA"'+(joined?' checked':'')+'> <span><strong>🍲 Tudo como UMA encomenda</strong><small>Todos os produtos para a data especial, 1 pedido e 50% de sinal sobre o total.</small></span></label>'+
    '<label><input type="radio" name="mixedOrderChoice" value="SEPARADOS"'+(!joined?' checked':'')+'> <span><strong>🛍️ Separar em 2 pedidos</strong><small>Encomenda com 50% de sinal + compra comum com pagamento próprio.</small></span></label></div>'+
    (joined?
     '<div class="caseirinho-mixed-all"><b>✅ Todos os itens serão entregues/retirados na data da encomenda: '+esc(seasonalDateBR(chosen))+'</b><p>Inclui '+parts.seasonal.length+' item(ns) de encomenda e '+parts.regular.length+' item(ns) comuns. O pedido será único.</p></div>':
@@ -1189,7 +1199,7 @@ function renderProducts(){
 function renderFeatured(){
   const root=E('featured');
   if(!root)return;
-  const entries=visualEntries(visibleCatalogProducts()).filter(e=>e.variants.some(p=>!!promoApi()?.isFeatured(p,catalog.produtos)));
+  const entries=visualEntries(visibleCatalogProducts()).filter(e=>e.variants.some(p=>!!saleWindow(p)||!!promoApi()?.isFeatured(p,catalog.produtos)));
   const section=root.closest('.section');
   if(section)section.hidden=!entries.length;
   root.innerHTML=renderCatalogEntries(entries,{showPacks:true});
@@ -1634,11 +1644,12 @@ function localServiceDate(days=0){
  const date=new Date(today+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+days);return date.toISOString().slice(0,10);
 }
 function allowedRegularDate(iso,mode){
+ if(!cartServiceWindowAllowed(iso))return false;
  if(!iso||iso<localServiceDate()||!serviceDays(mode).includes(dayOf(iso)))return false;
  const slots=regularSlots(iso,mode);
  return slots===null?true:slots.length>0;
 }
-function allowedDate(iso,mode){const campaign=selectedSeasonalCampaign();return campaign&&seasonalCampaignId?(campaign.fulfillmentDates||[]).includes(iso):allowedRegularDate(iso,mode);}
+function allowedDate(iso,mode){const campaign=selectedSeasonalCampaign();return cartServiceWindowAllowed(iso)&&(campaign&&seasonalCampaignId?(campaign.fulfillmentDates||[]).includes(iso):allowedRegularDate(iso,mode));}
 function syncPickupSlots(mode){
  const time=E('time');if(!time)return;
  let select=E('pickupSlots');
@@ -2285,7 +2296,7 @@ async function submitMixedOrder(ev){
  const approved=await customerDialog({
   title:'Confirmar dois pedidos separados',icon:'🛒',locked:true,
   html:'<div class="cx-highlight"><b>Serão emitidos dois números de pedido para a mesma compra.</b></div>'+(mode==='ENTREGA'?'<p>Horário de entrega: '+esc(deliveryWindowText())+'</p>':'')+
-   '<p>🎄 <b>Encomenda '+esc(c.title)+'</b><br>Data: '+esc(seasonalDateBR(date))+
+   '<p>🍲 <b>Encomenda '+esc(c.title)+'</b><br>Data: '+esc(seasonalDateBR(date))+
    '<br>Produtos: '+parts.seasonal.map(x=>esc(x.quantidade+' × '+x.nome)).join(', ')+
    '<br>Estimativa: '+money(estimatedSeason)+' · <b>Sinal de 50%: '+money(split.deposit)+'</b> · Saldo: '+money(split.balance)+'</p>'+
    '<p>🛒 <b>Pedido comum</b><br>Data: '+esc(seasonalDateBR(regularDate))+
@@ -2354,7 +2365,7 @@ async function submitMixedOrder(ev){
     const deposit=N(sr.encomendaSazonal?.depositDue),balance=N(sr.encomendaSazonal?.balanceDue),regularTotal=N(rr.total);
     const fallback='<div class="result" style="font-size:14px;line-height:1.6">'+
       '<b>✅ Seus dois pedidos foram registrados!</b>'+luckyOrderHtml(sr)+'<hr>'+
-      '<b>🎄 Encomenda nº '+esc(sr.codigo)+'</b><br>💚 PIX do sinal de 50%: <strong>'+money(deposit)+'</strong><br>'+
+      '<b>🍲 Encomenda nº '+esc(sr.codigo)+'</b><br>💚 PIX do sinal de 50%: <strong>'+money(deposit)+'</strong><br>'+
       '📦 Restante na entrega/retirada: <b>'+money(balance)+'</b><hr>'+
       '<b>🛒 Pedido comum nº '+esc(rr.codigo)+'</b><br>Forma: '+esc(paymentPublicLabel(regularPayment))+
       '<br>Valor: <strong>'+money(regularTotal)+'</strong><hr>'+
@@ -2376,7 +2387,7 @@ async function submitMixedOrder(ev){
    return;
   }
   E('checkoutResult').innerHTML='<div class="result err"><b>Não foi possível concluir os dois pedidos.</b><br>'+
-   (pending.seasonResult?'🎄 Encomenda recebida: '+esc(pending.seasonResult.codigo)+'<br>':'')+
+   (pending.seasonResult?'🍲 Encomenda recebida: '+esc(pending.seasonResult.codigo)+'<br>':'')+
    (pending.regularResult?'🛒 Pedido comum recebido: '+esc(pending.regularResult.codigo)+'<br>':'')+
    'O carrinho e os números já registrados foram preservados. Nenhum pedido existente será reenviado com um novo identificador.<br>'+
    esc(err.message)+'<br><b>Toque em Confirmar novamente apenas para concluir a parte pendente.</b></div>';
@@ -2480,7 +2491,7 @@ async function submitOrder(ev){
       return '<li>'+esc(N(x.quantidade)+' × '+S(p?.name||p?.nome||x.nome||'Produto'))+' — '+money(lineTotal)+'</li>';
     }).join('');
     const accepted=await customerDialog({
-      title:'Revise e aceite sua encomenda',icon:'🎄',locked:true,
+      title:'Revise e aceite sua encomenda',icon:'🍲',locked:true,
       html:'<div class="cx-highlight"><b>'+esc(c?.title||'Encomenda especial')+'</b><br>'+
         '📅 '+esc(seasonalDateBR(E('date').value))+' · '+esc(mode==='ENTREGA'?'Entrega':'Retirada')+
         (mode==='ENTREGA'?' · '+esc(deliveryWindowText()):' · '+esc(E('time').value||'Horário a confirmar'))+
@@ -2581,7 +2592,7 @@ async function submitOrder(ev){
         ${afterHours?.closed?'<div class="cx-note">🕘 Pedido feito fora do expediente. Atendimento a partir de <b>'+esc(afterHours.nextOpening)+'</b>. Entrega/retirada sujeita à confirmação da loja.</div>':''}
 
         ${mpSelected(saved.formaPagamento)?(result.freteStatus==='COTACAO_PENDENTE'?'<div class="cx-note">🕘 Seu link de pagamento online será liberado quando o Caseirinho confirmar disponibilidade e frete. Acompanhe em Meus pedidos.</div>':'<div class="cx-note">💳 Pagamento online aguardando aprovação. Use a modalidade escolhida para pagar.</div><button class="primary" type="button" id="mpPayNow">'+(saved.formaPagamento===MP_PIX_LABEL?'Gerar Pix Copia e Cola':'Abrir pagamento seguro')+'</button>'):''}
-        ${result.encomendaSazonal?'<div class="cx-note" style="background:#eaf7e9;border-color:#b8d5b5"><b>🎄 Encomenda especial · '+esc(result.encomendaSazonal.campaignTitle)+'</b><br>Data: '+esc(seasonalDateBR(result.encomendaSazonal.fulfillmentDate))+'<br>💚 Sinal de 50%: <b>'+money(result.encomendaSazonal.depositDue)+'</b> — pagamento pendente de confirmação.<br>'+(mpSelected(saved.formaPagamento)?'Use somente o código Pix gerado acima.':'Após o aceite, escolha o valor em Meus pedidos e gere o Pix Copia e Cola.')+'<br>📦 Restante na entrega/retirada: <b>'+money(result.encomendaSazonal.balanceDue)+'</b><br>Produção após confirmação do sinal.</div>':''}
+        ${result.encomendaSazonal?'<div class="cx-note" style="background:#eaf7e9;border-color:#b8d5b5"><b>🍲 Encomenda especial · '+esc(result.encomendaSazonal.campaignTitle)+'</b><br>Data: '+esc(seasonalDateBR(result.encomendaSazonal.fulfillmentDate))+'<br>💚 Sinal de 50%: <b>'+money(result.encomendaSazonal.depositDue)+'</b> — pagamento pendente de confirmação.<br>'+(mpSelected(saved.formaPagamento)?'Use somente o código Pix gerado acima.':'Após o aceite, escolha o valor em Meus pedidos e gere o Pix Copia e Cola.')+'<br>📦 Restante na entrega/retirada: <b>'+money(result.encomendaSazonal.balanceDue)+'</b><br>Produção após confirmação do sinal.</div>':''}
         ${esc(freightText)}<br>
         ${window.JohnOrderAmounts.lines(saved).map(([label,value])=>esc(label)+': <b>'+esc(value)+'</b>').join('<br>')}<br>
         <button class="soft" type="button" id="openSavedOrders" style="margin-top:9px">Acompanhar pedido</button>
@@ -2767,7 +2778,7 @@ function ordersCardsHtml(orders){
       ${luckyOrderHtml(o)}
       ${o.bonificacao?'<div class="cx-note ok"><b>Bonificação – consumo próprio · sem cobrança</b><br>'+esc(o.bonificacao.status==='CONCLUIDA'?'Concluída':o.bonificacao.status==='AUTORIZADA'?'Autorizada para produção':'Aguardando autorização administrativa')+(['AUTORIZADA','CONCLUIDA'].includes(o.bonificacao.status)&&!['REJEITADO','CANCELADO'].includes(st)?'<br><b>✅ Quitado – sem pagamento</b><br>Custo '+(o.bonificacao.costBasis==='REAL'?'registrado':'estimado')+': <b>'+(o.bonificacao.displayCostCents==null?'Aguardando apuração':money(Number(o.bonificacao.displayCostCents)/100))+'</b><br>Saldo a pagar: <b>'+money(0)+'</b>':'')+'</div>':''}
       ${pixManual&&!['REJEITADO','CANCELADO','FRETE_RECUSADO_CLIENTE','ENTREGUE','RETIRADO','PRONTO','CONCLUIDO','FINALIZADO'].includes(st)?`<div class="cx-note" role="status"><b>${stage==='confirmed'?'3. Pagamento confirmado — em produção':stage==='accepted'?'2. Pedido aceito — pague agora':'1. Pedido recebido — aguardando análise da loja'}</b></div>`:''}
-      ${o.encomendaSazonal?'<div class="seasonal-finance-summary"><b>🎄 Encomenda '+esc(o.encomendaSazonal.campaignTitle||'sazonal')+'</b><br>💚 Sinal (50%): '+money(o.encomendaSazonal.depositDue)+' · '+(o.encomendaSazonal.depositStatus==='PAID'?'✅ Confirmado':'⏳ Aguardando pagamento')+'<br>📦 Na entrega/retirada: '+money(o.encomendaSazonal.balanceDue)+' · '+(o.encomendaSazonal.balanceStatus==='PAID'?'✅ Quitado':'Pendente')+'</div>':''}
+      ${o.encomendaSazonal?'<div class="seasonal-finance-summary"><b>🍲 Encomenda '+esc(o.encomendaSazonal.campaignTitle||'sazonal')+'</b><br>💚 Sinal (50%): '+money(o.encomendaSazonal.depositDue)+' · '+(o.encomendaSazonal.depositStatus==='PAID'?'✅ Confirmado':'⏳ Aguardando pagamento')+'<br>📦 Na entrega/retirada: '+money(o.encomendaSazonal.balanceDue)+' · '+(o.encomendaSazonal.balanceStatus==='PAID'?'✅ Quitado':'Pendente')+'</div>':''}
       ${window.JohnOrderAmounts.celebration(o)?`<div class="cx-note ok" style="color:#166534;font-weight:800">${esc(window.JohnOrderAmounts.celebration(o))}</div>`:''}
       ${o.freteStatus==='COTACAO_PENDENTE'?'<div class="cx-note">🛵 A loja calculará a entrega e enviará o valor aqui para sua aprovação.</div>':''}
       ${awaiting?`<div class="freight-decision"><b>🛵 Novo valor de entrega aguardando sua resposta</b><div>Frete: <strong>${money(o.valorFrete)}</strong> · Total atualizado: <strong>${money(o.total)}</strong></div><div class="order-actions"><button class="soft" data-shipping-no="${esc(o.id)}" type="button">Não, cancelar pedido</button><button class="primary" data-shipping-yes="${esc(o.id)}" type="button">Sim, aprovar frete</button></div></div>`:''}
