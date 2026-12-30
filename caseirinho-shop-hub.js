@@ -105,6 +105,7 @@ function shell(){
  if(featured)new MutationObserver(()=>{decorateOffers();syncTabs();updateCards()}).observe(featured,{childList:true});
  const renderedCatalog=$('products');if(renderedCatalog)new MutationObserver(()=>{updateCards();renderTaste()}).observe(renderedCatalog,{childList:true});
  if(seasonal)new MutationObserver(()=>{syncTabs();updateCards();revealSeasonalProducts()}).observe(seasonal,{attributes:true,attributeFilter:['hidden']});
+ window.addEventListener('caseirinho:seasonal-experience',syncTabs);
  window.addEventListener('caseirinho:seasonal-updated',()=>{syncTabs();revealSeasonalProducts()});
  if($('seasonalPhoto'))new MutationObserver(updateCards).observe($('seasonalPhoto'),{attributes:true,attributeFilter:['src']});
  renderCards();renderTaste();decorateOffers();syncTabs();open('inicio',false);
@@ -258,6 +259,8 @@ function revealSeasonalProducts(){
  });
 }
 function syncTabs(){
+ const christmas=window.CaseirinhoSeasonalBridge?.visibleCampaign?.()?.christmasTheme===true;
+ const nav=document.querySelector('#caseirinhoHubTabs [data-hub-target="encomendas"]');if(nav)nav.textContent=christmas?'🎄 Encomendas':'🍲 Pratos Típicos';
  const emptySeason=$('hubSeasonalEmpty');
  if(emptySeason){
   emptySeason.hidden=current!=='encomendas'||!$('seasonalSection')?.hidden;

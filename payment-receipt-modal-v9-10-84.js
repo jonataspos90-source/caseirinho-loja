@@ -135,9 +135,9 @@ function section(title,code){
 }
 function commonPaymentNote(method){
  if(isCard(method))return'Pagamento por cartão em etapa separada, quando o link seguro estiver disponível. Não transfira este valor por PIX.';
- if(isPix(method))return'PIX próprio do pedido comum, somente após conferir a cobrança liberada em Meus pedidos. Não some esse valor ao PIX do sinal.';
+ if(isPix(method))return'PIX próprio do pedido comum, somente após conferir a cobrança liberada em Meus pedidos. Pague separadamente.';
  if(/DINHEIRO|ESPECIE/.test(METHOD(method)))return'Pagamento em dinheiro conforme a modalidade combinada com o Caseirinho.';
- return'Pagamento separado do sinal da encomenda, conforme a modalidade escolhida.';
+ return'Pagamento separado da encomenda, conforme a modalidade escolhida.';
 }
 function cashbackReceipt(order){const box=document.createElement('p');box.className='caseirinho-receipt-note';const credited=Number(order?.cashbackGerado??0),estimated=Number(order?.cashbackPrevisto??order?.cashback?.generatedEstimate??0);box.textContent=credited>0?'Cashback gerado: '+brl(credited)+'. Consulte Meu cashback e use o saldo em uma próxima compra.':estimated>0?'Cashback previsto: '+brl(estimated)+'. O crédito elegível será liberado após a entrega ou retirada confirmada pelo ERP. Use em uma próxima compra pelo Meu cashback.':'O cashback elegível será confirmado pelo ERP após a entrega ou retirada. Consulte Meu cashback para usar seu saldo em uma próxima compra.';return box}
 function showMixed({season,regular,regularPaymentLabel='',onOrders}={}){
@@ -149,10 +149,10 @@ function showMixed({season,regular,regularPaymentLabel='',onOrders}={}){
  const method=firstAvailable(regular.formaPagamento,regularPaymentLabel,'A definir');
  const publicMethod=S(regularPaymentLabel||method);
  const {body,actions}=modal('Seus dois pedidos foram registrados!','São dois pagamentos independentes. Confira os valores e quando pagar cada um.');
- const seasonal=section('🎄 1. Encomenda',sc);
+ const seasonal=section('🍲 1. Encomenda',sc);
  seasonal.appendChild(pairLine('Valor total da encomenda',brl(season.total),'Valor confirmado pelo servidor'));
- seasonal.appendChild(pairLine('💚 SINAL VIA PIX',brl(deposit),'Este é o valor do PIX para iniciar a produção após confirmação','due'));
- seasonal.appendChild(pairLine('📦 Restante na entrega/retirada',brl(balance),'Saldo previsto se pagar somente o mínimo','later'));
+ if(st.depositRequired!==false&&st.depositStatus!=='NOT_REQUIRED')seasonal.appendChild(pairLine('💚 SINAL VIA PIX',brl(deposit),'Este é o valor do PIX para iniciar a produção após confirmação','due'));
+ seasonal.appendChild(pairLine(st.depositRequired===false||st.depositStatus==='NOT_REQUIRED'?'📦 Pagamento integral na entrega/retirada':'📦 Restante na entrega/retirada',brl(balance),'Pagamento conforme a campanha','later'));
  const luck=luckyCard(season);if(luck)body.appendChild(luck);
  body.appendChild(seasonal);
  const normal=section('🛒 2. Pedido comum',rc);
@@ -180,9 +180,11 @@ function showSingle({order,receiptNode,onOrders,publicPaymentLabel=''}={}){
  const code=safeCode(order),seasonal=!!order.encomendaSazonal,payment=order.formaPagamento;
  const onlinePix=isPix(payment)&&/MERCADO.?PAGO/.test(METHOD(payment));
  const {body,actions}=modal('Pedido '+(code?'nº '+code+' ':'')+'recebido!','Seu carrinho foi concluído. Acompanhe aqui os próximos passos para pagamento e produção.');
- const intro=section(seasonal?'🎄 Sua encomenda':'🛒 Seu pedido',code);
+ const intro=section(seasonal?'🍲 Sua encomenda':'🛒 Seu pedido',code);
  intro.appendChild(pairLine('Total do pedido',brl(order.total),'Forma de pagamento: '+S(publicPaymentLabel||payment||'A definir')));
- if(seasonal){
+ if(seasonal&&(order.encomendaSazonal.depositRequired===false||order.encomendaSazonal.depositStatus==='NOT_REQUIRED')){
+  intro.appendChild(pairLine('📦 Pagamento na entrega/retirada',brl(order.encomendaSazonal.balanceDue),'Nenhuma cobrança antecipada','later'));
+ }else if(seasonal){
   intro.appendChild(pairLine('💚 Sinal mínimo via Pix (50%)',brl(order.encomendaSazonal.depositDue),'A produção começa após confirmação','due'));
   intro.appendChild(pairLine('📦 Saldo na entrega/retirada',brl(order.encomendaSazonal.balanceDue),'Saldo previsto se pagar somente o mínimo','later'));
  }else if(isCard(payment)){
@@ -199,6 +201,7 @@ function showSingle({order,receiptNode,onOrders,publicPaymentLabel=''}={}){
   const summary=document.createElement('summary');summary.textContent='Ver detalhes e condições do pedido';
   receiptNode.querySelectorAll('[data-copy-season-pix], .caseirinho-proof-notice').forEach(el=>el.remove());details.append(summary,receiptNode);body.appendChild(details);
  }
+ if(seasonal&&(order.encomendaSazonal.depositRequired===false||order.encomendaSazonal.depositStatus==='NOT_REQUIRED')){navigationButtons(actions,onOrders);return true;}
  if(isPix(payment)&&!onlinePix){const pending=document.createElement('p');pending.className='caseirinho-receipt-note';pending.textContent='Pedido recebido — aguardando análise da loja. O Pix e o envio do comprovante serão liberados em Meus pedidos após o aceite.';body.appendChild(pending);navigationButtons(actions,onOrders);return true;}
  if(onlinePix){
   const note=document.createElement('p');note.className='caseirinho-receipt-note';note.textContent='O Mercado Pago confirmará o recebimento automaticamente. Use apenas o código Copia e Cola vinculado a este pedido; não envie Pix para outra chave.';body.appendChild(note);navigationButtons(actions,onOrders);return true;

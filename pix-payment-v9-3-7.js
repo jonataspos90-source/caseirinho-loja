@@ -38,7 +38,7 @@ function toast(msg){
 }
 function acceptedPix(o){
   const st=norm(o?.status||o?.payload?.status||'');
-  return st==='ACEITO'&&o?.encomendaSazonal?.depositStatus!=='PAID'&&o?.pagamentoPix?.status!=='CONFIRMADO_MANUALMENTE'&&/PIX/i.test(S(o?.formaPagamento||o?.payload?.formaPagamento))&&!/MERCADO[ _-]?PAGO/i.test(S(o?.formaPagamento||o?.payload?.formaPagamento));
+  return st==='ACEITO'&&!['PAID','NOT_REQUIRED'].includes(o?.encomendaSazonal?.depositStatus)&&o?.encomendaSazonal?.depositRequired!==false&&o?.pagamentoPix?.status!=='CONFIRMADO_MANUALMENTE'&&/PIX/i.test(S(o?.formaPagamento||o?.payload?.formaPagamento))&&!/MERCADO[ _-]?PAGO/i.test(S(o?.formaPagamento||o?.payload?.formaPagamento));
 }
 function codeOf(o){return S(o?.codigo||o?.code||o?.id)}
 function findOrderFromCard(card){
