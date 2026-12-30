@@ -977,7 +977,7 @@ const SEASONAL_LAST_GOOD_KEY='caseirinho-seasonal-last-good-v1';
 let seasonalLoadFailures=0,seasonalRetryTimer=null,seasonalFallback=false,seasonalLoadBusy=false;
 function safeSeasonalSnapshot(){
  const backup=readJson(SEASONAL_LAST_GOOD_KEY,null);
- return backup&&Array.isArray(backup.campaigns)?backup.campaigns.filter(c=>c&&c.id):[];
+ return backup&&Array.isArray(backup.campaigns)?backup.campaigns.filter(c=>c&&c.id&&!String(c.id).startsWith('sazonal-caseirinho-reabertura-2027-01-')&&c.id!=='sazonal-ac827625-53c5-4df7-83ed-469aa6c75c98'):[];
 }
 function scheduleSeasonalRetry(){
  // Não abandona a recuperação após cinco tentativas. Retorna gradualmente
@@ -1001,7 +1001,7 @@ async function loadSeasonalCampaigns(){
   // Protege também quando uma resposta temporária traz a campanha, mas sem os produtos.
   if(r.campaigns.length&&r.campaigns.every(c=>!A(c.products).length)&&savedCampaigns.some(c=>A(c.products).length))
     throw Error('Servidor retornou produtos de encomendas vazios; mantendo última vitrine conhecida');
-  seasonalCampaigns=r.campaigns;
+  seasonalCampaigns=r.campaigns.filter(c=>!String(c.id).startsWith('sazonal-caseirinho-reabertura-2027-01-')&&c.id!=='sazonal-ac827625-53c5-4df7-83ed-469aa6c75c98');
   seasonalFallback=false;
   seasonalLoadFailures=0;
   if(seasonalRetryTimer){clearTimeout(seasonalRetryTimer);seasonalRetryTimer=null;}
@@ -2956,6 +2956,8 @@ async function checkCatalogVersion(){
   }catch(_){}
 }
 
+let previousSaleWindowDay=saleLocalDate();
+function refreshSaleWindowBoundary(){const today=saleLocalDate();if(today===previousSaleWindowDay)return;previousSaleWindowDay=today;if(!A(catalog.produtos).some(p=>saleWindow(p)))return;renderCategories();renderProducts();renderFeatured();renderCart();}
 let previousBlackFridayActive=null;
 function refreshBlackFridayBoundary(){
  const products=A(catalog.produtos).filter(p=>S(p?.promocao?.tipo||p?.ecommerce?.promocao?.tipo).toUpperCase()==='BLACK_FRIDAY');
@@ -2993,7 +2995,7 @@ function start(){
 
   // Heartbeats leves: catálogo por versão e pedidos do próprio aparelho por token público.
   setInterval(()=>{if(!document.hidden)checkCatalogVersion()},30000);
-  setInterval(()=>{if(!document.hidden)refreshBlackFridayBoundary()},15000);
+  setInterval(()=>{if(!document.hidden){refreshBlackFridayBoundary();refreshSaleWindowBoundary();}},15000);
   setInterval(()=>{if(!document.hidden)pollCustomerOrders()},30000);
   setTimeout(()=>pollCustomerOrders(),1200);
   if(new URLSearchParams(location.search).get('mp')==='retorno'){
